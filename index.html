@@ -1,0 +1,419 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="Terror Gran Vita — Sobrevivência por QR Codes em 27.11.2026."
+    />
+    <title>Terror Gran Vita — 27.11.2026</title>
+    <link rel="stylesheet" href="style.css" />
+    <!-- SDK modular do Firebase (CDN 10.x). script.js aguarda este carregamento. -->
+    <script type="module">
+      import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+      import {
+        addDoc,
+        collection,
+        doc,
+        getDoc,
+        getDocs,
+        getFirestore,
+        limit,
+        onSnapshot,
+        orderBy,
+        query,
+        runTransaction,
+        setDoc,
+        updateDoc,
+      } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+      window.TerrorGranVitaFirebaseReady = Promise.resolve({
+        initializeApp,
+        addDoc,
+        collection,
+        doc,
+        getDoc,
+        getDocs,
+        getFirestore,
+        limit,
+        onSnapshot,
+        orderBy,
+        query,
+        runTransaction,
+        setDoc,
+        updateDoc,
+      });
+      window.dispatchEvent(new Event("terrorgranvita:firebase-ready"));
+    </script>
+    <script type="module" src="script.js"></script>
+  </head>
+  <body>
+    <main class="app-shell" aria-labelledby="app-title">
+      <div class="atmosphere" aria-hidden="true"></div>
+
+      <section class="screen welcome-screen" id="welcome-screen">
+        <p class="eyebrow">27.11.2026 · Registro de sobrevivência</p>
+        <h1 id="app-title">Terror <span>Gran Vita</span></h1>
+        <p class="intro">
+          Quando as luzes se apagam, um nome é o bastante para começar.
+        </p>
+
+        <form class="player-form" id="player-form" novalidate>
+          <label for="player-name">Nome do jogador</label>
+          <div class="form-row">
+            <input
+              id="player-name"
+              name="player-name"
+              type="text"
+              maxlength="24"
+              autocomplete="name"
+              placeholder="Digite seu nome"
+              required
+              autofocus
+            />
+            <button type="submit">Entrar</button>
+          </div>
+          <p class="form-error" id="name-error" role="alert" aria-live="polite"></p>
+        </form>
+
+        <p class="quiet-note">Aguarde o Mestre abrir a Sobrevivência.</p>
+        <p class="cloud-status" id="cloud-status" role="status" aria-live="polite">
+          Conectando à sala em nuvem…
+        </p>
+        <button class="admin-access" id="open-admin" type="button">
+          Acesso do Mestre
+        </button>
+      </section>
+
+      <section
+        class="screen lobby-screen"
+        id="lobby-screen"
+        aria-labelledby="lobby-title"
+        hidden
+      >
+        <p class="eyebrow">Sala de espera · Terror Gran Vita</p>
+        <h1 id="lobby-title" tabindex="-1">Aguardando o Mestre iniciar a Sobrevivência...</h1>
+        <p class="intro">
+          Permaneça atento. Quando a porta se fechar, não haverá volta.
+        </p>
+
+        <div class="waiting-card">
+          <p class="card-kicker">Você entrou na sala</p>
+          <p class="waiting-player" id="lobby-player"></p>
+          <p class="waiting-count" id="lobby-count" aria-live="polite"></p>
+        </div>
+
+        <button class="leave-button" id="leave-lobby" type="button">
+          Sair / Trocar Nome
+        </button>
+      </section>
+
+      <section
+        class="screen tension-screen"
+        id="tension-screen"
+        aria-labelledby="tension-title"
+        hidden
+      >
+        <p class="eyebrow">A sala foi fechada</p>
+        <h1 id="tension-title" tabindex="-1">A Sobrevivência começou</h1>
+        <p class="tension-copy">
+          O jogo iniciou! Quem perder morre. Só haverá um sobrevivente, boa sorte a todos!
+        </p>
+        <aside class="tension-alert" aria-live="assertive">
+          Aviso: O jogo NÃO é em duplas! Espalhem-se e sigam sozinhos!
+        </aside>
+        <p class="tension-status" id="tension-status" aria-live="polite">
+          A primeira pista será liberada em instantes…
+        </p>
+      </section>
+
+      <section
+        class="screen entry-closed-screen"
+        id="entry-closed-screen"
+        aria-labelledby="entry-closed-title"
+        hidden
+      >
+        <p class="eyebrow">Entradas encerradas</p>
+        <h1 id="entry-closed-title" tabindex="-1">A Sobrevivência já começou</h1>
+        <p class="intro">
+          O Mestre fechou a sala. Não é mais possível entrar ou trocar de jogador.
+        </p>
+      </section>
+
+      <section
+        class="screen leaderboard-screen"
+        id="leaderboard-screen"
+        aria-labelledby="leaderboard-title"
+        hidden
+      >
+        <header class="leaderboard-header">
+          <div>
+            <p class="eyebrow">27.11.2026 · Terror Gran Vita</p>
+            <h1 id="leaderboard-title" tabindex="-1">Placar de sobreviventes</h1>
+          </div>
+          <p class="live-status"><span aria-hidden="true"></span> AO VIVO</p>
+        </header>
+
+        <p class="current-player" id="current-player" aria-live="polite"></p>
+
+        <div class="leaderboard-card">
+          <div class="leaderboard-labels" aria-hidden="true">
+            <span>Pos.</span>
+            <span>Jogador</span>
+            <span>Progresso</span>
+          </div>
+          <ol class="leaderboard-list" id="leaderboard-list" aria-live="polite"></ol>
+          <p class="empty-state" id="empty-state" hidden>
+            Nenhum sobrevivente registrado ainda.
+          </p>
+        </div>
+      </section>
+
+      <section
+        class="screen admin-login-screen"
+        id="admin-login-screen"
+        aria-labelledby="admin-login-title"
+        hidden
+      >
+        <p class="eyebrow">Acesso restrito</p>
+        <h1 id="admin-login-title" tabindex="-1">Mestre haahha</h1>
+        <p class="intro">Informe a senha para abrir o controle da Sobrevivência.</p>
+
+        <form class="player-form" id="admin-login-form" novalidate>
+          <label for="admin-password">Senha do Mestre</label>
+          <div class="form-row">
+            <input
+              id="admin-password"
+              name="admin-password"
+              type="password"
+              autocomplete="current-password"
+              placeholder="Digite a senha"
+              required
+            />
+            <button type="submit">Acessar</button>
+          </div>
+          <p class="form-error" id="admin-login-error" role="alert" aria-live="polite"></p>
+        </form>
+
+        <button class="text-button" id="back-to-game" type="button">Voltar ao jogo</button>
+      </section>
+
+      <section
+        class="screen admin-screen"
+        id="admin-screen"
+        aria-labelledby="admin-title"
+        hidden
+      >
+        <header class="leaderboard-header admin-header">
+          <div>
+            <p class="eyebrow">Controle exclusivo · haahha</p>
+            <h1 id="admin-title" tabindex="-1">Painel do Mestre</h1>
+          </div>
+          <div class="admin-header-actions">
+            <p class="live-status"><span aria-hidden="true"></span> MESTRE</p>
+            <button class="text-button" id="logout-admin" type="button">Sair do painel</button>
+          </div>
+        </header>
+
+        <p class="admin-status" id="admin-status" aria-live="polite"></p>
+
+        <div class="leaderboard-card admin-card">
+          <div class="leaderboard-labels" aria-hidden="true">
+            <span>Pos.</span>
+            <span>Jogador</span>
+            <span>Status</span>
+          </div>
+          <ol class="leaderboard-list" id="admin-player-list" aria-live="polite"></ol>
+          <p class="empty-state" id="admin-empty-state" hidden>
+            Nenhum jogador entrou na sala ainda.
+          </p>
+        </div>
+
+        <button id="start-survival" type="button">Iniciar Sobrevivência</button>
+        <p class="admin-feedback" id="admin-feedback" role="alert" aria-live="polite"></p>
+
+        <section class="admin-section" aria-labelledby="qr-checklist-title">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">Preparação</p>
+              <h2 id="qr-checklist-title">Lista administrativa de QR Codes</h2>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="qr-table">
+              <thead>
+                <tr>
+                  <th>QR</th>
+                  <th>Local</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="qr-checklist-body"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="admin-section admin-chat-section" aria-labelledby="admin-chat-title">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">Canal geral</p>
+              <h2 id="admin-chat-title">Dúvidas dos jogadores</h2>
+            </div>
+            <span class="chat-notification" id="admin-chat-badge" aria-live="polite" hidden></span>
+          </div>
+          <ol class="chat-list" id="admin-chat-list" aria-live="polite"></ol>
+          <p class="chat-empty" id="admin-chat-empty">Nenhuma mensagem ainda.</p>
+          <div class="chat-admin-actions">
+            <button class="text-button" id="mark-chat-read" type="button">Marcar como lidas</button>
+          </div>
+          <form class="chat-form" id="admin-chat-form">
+            <label class="sr-only" for="admin-chat-input">Responder como haahha</label>
+            <input
+              id="admin-chat-input"
+              type="text"
+              maxlength="320"
+              placeholder="Responder como haahha"
+              autocomplete="off"
+            />
+            <button type="submit">Responder</button>
+          </form>
+          <p class="form-error" id="admin-chat-error" role="alert" aria-live="polite"></p>
+        </section>
+      </section>
+    </main>
+
+    <nav class="floating-actions" id="floating-actions" aria-label="Ferramentas da partida" hidden>
+      <button class="floating-action" id="chat-toggle" type="button">
+        Chat <span class="mini-badge" id="player-chat-badge" hidden></span>
+      </button>
+      <button class="floating-action" id="rules-toggle" type="button">Regras</button>
+      <button class="floating-action" id="riddle-toggle" type="button">Ver charada atual</button>
+    </nav>
+
+    <section
+      class="game-modal"
+      id="phase-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="phase-title"
+      aria-describedby="phase-hint"
+      hidden
+    >
+      <div class="modal-backdrop" aria-hidden="true"></div>
+      <div class="modal-panel">
+        <button class="modal-close" id="close-phase-modal" type="button">Fechar</button>
+        <p class="eyebrow" id="phase-kicker">Nova pista</p>
+        <h2 id="phase-title" tabindex="-1"></h2>
+        <p class="riddle-location" id="phase-location"></p>
+
+        <div class="video-wrap" id="video-wrap">
+          <video id="phase-video" controls playsinline preload="metadata"></video>
+          <p class="video-status" id="video-status" aria-live="polite" hidden></p>
+        </div>
+        <button class="sound-button" id="play-video" type="button">
+          Reproduzir vídeo com som
+        </button>
+
+        <section class="hint-card" id="hint-card">
+          <p class="card-kicker" id="hint-label">Próxima charada</p>
+          <p id="phase-hint"></p>
+        </section>
+
+        <section class="victory-card" id="victory-card" hidden>
+          <p class="card-kicker">Vitória</p>
+          <p id="victory-message"></p>
+        </section>
+      </div>
+    </section>
+
+    <section
+      class="game-modal"
+      id="qr-error-modal"
+      role="alertdialog"
+      aria-modal="true"
+      aria-labelledby="qr-error-title"
+      aria-describedby="qr-error-message"
+      hidden
+    >
+      <div class="modal-backdrop" aria-hidden="true"></div>
+      <div class="modal-panel modal-panel--error">
+        <p class="eyebrow">Leitura bloqueada</p>
+        <h2 id="qr-error-title" tabindex="-1">QR Code fora de ordem</h2>
+        <p class="modal-message" id="qr-error-message"></p>
+        <button id="close-error-modal" type="button">Entendi</button>
+      </div>
+    </section>
+
+    <section
+      class="game-modal"
+      id="chat-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="chat-title"
+      hidden
+    >
+      <div class="modal-backdrop" aria-hidden="true"></div>
+      <div class="modal-panel modal-panel--utility">
+        <button class="modal-close" id="close-chat-modal" type="button">Fechar</button>
+        <p class="eyebrow">Canal geral</p>
+        <h2 id="chat-title" tabindex="-1">Chat da Sobrevivência</h2>
+        <ol class="chat-list" id="player-chat-list" aria-live="polite"></ol>
+        <p class="chat-empty" id="player-chat-empty">Nenhuma mensagem ainda.</p>
+        <form class="chat-form" id="player-chat-form">
+          <label class="sr-only" for="player-chat-input">Enviar uma dúvida</label>
+          <input
+            id="player-chat-input"
+            type="text"
+            maxlength="320"
+            placeholder="Escreva uma dúvida para haahha"
+            autocomplete="off"
+          />
+          <button type="submit">Enviar</button>
+        </form>
+        <p class="form-error" id="player-chat-error" role="alert" aria-live="polite"></p>
+      </div>
+    </section>
+
+    <section
+      class="game-modal"
+      id="rules-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="rules-title"
+      hidden
+    >
+      <div class="modal-backdrop" aria-hidden="true"></div>
+      <div class="modal-panel modal-panel--utility">
+        <button class="modal-close" id="close-rules-modal" type="button">Fechar</button>
+        <p class="eyebrow">Segurança em primeiro lugar</p>
+        <h2 id="rules-title" tabindex="-1">Regras da Sobrevivência</h2>
+        <ul class="rules-list">
+          <li>Não correr.</li>
+          <li>Não subir em estruturas.</li>
+          <li>Não trocar QR Codes de lugar.</li>
+          <li>Não andar em duplas.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section
+      class="game-modal"
+      id="riddle-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="riddle-title"
+      aria-describedby="riddle-text"
+      hidden
+    >
+      <div class="modal-backdrop" aria-hidden="true"></div>
+      <div class="modal-panel modal-panel--utility">
+        <button class="modal-close" id="close-riddle-modal" type="button">Sair da charada</button>
+        <p class="eyebrow" id="riddle-kicker">Charada atual</p>
+        <h2 id="riddle-title" tabindex="-1"></h2>
+        <p class="riddle-location" id="riddle-location"></p>
+        <p class="riddle-text" id="riddle-text"></p>
+      </div>
+    </section>
+  </body>
+</html>
