@@ -573,7 +573,6 @@
         "query",
         "orderBy",
         "limit",
-        "addDoc",
         "writeBatch",
         "runTransaction",
       ];
@@ -2052,7 +2051,7 @@
     }
     if (
       !window.confirm(
-        "Reiniciar o pesadelo? Todos os jogadores e seus progressos serão removidos. A checklist de QR Codes será preservada."
+        "Reiniciar o pesadelo? Jogadores, progressos e todas as mensagens do chat serão removidos. A checklist de QR Codes será preservada."
       )
     ) {
       return;
@@ -2060,7 +2059,7 @@
 
     resetInProgress = true;
     resetSurvivalButton.disabled = true;
-    adminFeedback.textContent = "Apagando sobreviventes e reabrindo a sala…";
+    adminFeedback.textContent = "Apagando sobreviventes, mensagens e reabrindo a sala…";
     try {
       const resetToken = createId();
       const lock = await firebaseApi.runTransaction(db, async (transaction) => {
@@ -2087,13 +2086,15 @@
         return;
       }
 
-      const [playersSnapshot, namesSnapshot] = await Promise.all([
+      const [playersSnapshot, namesSnapshot, chatSnapshot] = await Promise.all([
         firebaseApi.getDocs(refs.players),
         firebaseApi.getDocs(refs.names),
+        firebaseApi.getDocs(refs.chat),
       ]);
       const documentsToDelete = [
         ...playersSnapshot.docs.map((snapshot) => snapshot.ref),
         ...namesSnapshot.docs.map((snapshot) => snapshot.ref),
+        ...chatSnapshot.docs.map((snapshot) => snapshot.ref),
       ];
       const BATCH_SIZE = 450;
       for (let index = 0; index < documentsToDelete.length; index += BATCH_SIZE) {
@@ -2128,7 +2129,11 @@
           },
           { merge: true }
         );
-        return { status: "reset", playersRemoved: playersSnapshot.size };
+        return {
+          status: "reset",
+          playersRemoved: playersSnapshot.size,
+          messagesRemoved: chatSnapshot.size,
+        };
       });
 
       if (result.status === "superseded") {
@@ -2145,6 +2150,8 @@
       dismissOpenModals();
       const successMessage = `${result.playersRemoved} ${
         result.playersRemoved === 1 ? "jogador removido" : "jogadores removidos"
+      } e ${result.messagesRemoved} ${
+        result.messagesRemoved === 1 ? "mensagem apagada" : "mensagens apagadas"
       }. A sala foi reaberta e está aguardando sobreviventes.`;
       renderDataViews();
       showAdmin({ focus: false });
@@ -2204,12 +2211,24 @@
     }
 
     try {
-      await firebaseApi.addDoc(refs.chat, {
-      authorName: role === "admin" ? ADMIN_NAME : player.name,
-      role,
-      text,
-      createdAt: Date.now(),
-    });
+      const messageReference = firebaseApi.doc(refs.chat);
+      const result = await firebaseApi.runTransaction(db, async (transaction) => {
+        const gameSnapshot = await transaction.get(refs.game);
+        if (normalizeGameState(gameSnapshot.data()).status === "resetting") {
+          return { status: "resetting" };
+        }
+        transaction.set(messageReference, {
+          authorName: role === "admin" ? ADMIN_NAME : player.name,
+          role,
+          text,
+          createdAt: Date.now(),
+        });
+        return { status: "sent" };
+      });
+      if (result.status === "resetting") {
+        errorElement.textContent = "O chat está sendo limpo pelo Mestre. Aguarde a sala reabrir.";
+        return false;
+      }
     } catch (error) {
       reportCloudError(error);
       errorElement.textContent = "Não foi possível enviar a mensagem para a sala em nuvem.";
