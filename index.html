@@ -109,7 +109,13 @@
         <div class="waiting-card">
           <p class="card-kicker">Você entrou na sala</p>
           <p class="waiting-player" id="lobby-player"></p>
-          <p class="waiting-count" id="lobby-count" aria-live="polite"></p>
+          <section class="waiting-roster" aria-labelledby="lobby-roster-title">
+            <h2 id="lobby-roster-title">Sobreviventes na sala</h2>
+            <ul class="waiting-player-list" id="lobby-player-list" aria-live="polite"></ul>
+            <p class="waiting-roster-empty" id="lobby-player-empty" hidden>
+              Nenhum sobrevivente identificado na sala.
+            </p>
+          </section>
         </div>
 
         <button class="leave-button" id="leave-lobby" type="button">

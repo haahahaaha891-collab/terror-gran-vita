@@ -211,7 +211,8 @@
   const openAdminButton = document.querySelector("#open-admin");
   const lobbyTitle = document.querySelector("#lobby-title");
   const lobbyPlayer = document.querySelector("#lobby-player");
-  const lobbyCount = document.querySelector("#lobby-count");
+  const lobbyPlayerList = document.querySelector("#lobby-player-list");
+  const lobbyPlayerEmpty = document.querySelector("#lobby-player-empty");
   const leaveLobbyButton = document.querySelector("#leave-lobby");
   const tensionTitle = document.querySelector("#tension-title");
   const tensionStatus = document.querySelector("#tension-status");
@@ -819,15 +820,31 @@
   }
 
   function renderLobby() {
-    const entries = readLeaderboard();
+    const entries = sortedEntries(readLeaderboard());
     const player = getActivePlayer(entries);
-    const total = entries.length;
 
     lobbyPlayer.textContent = player ? `Você é ${player.name}.` : "Jogador não identificado.";
-    lobbyCount.textContent =
-      total === 1
-        ? "1 sobrevivente aguarda na sala."
-        : `${total} sobreviventes aguardam na sala.`;
+    lobbyPlayerList.replaceChildren();
+    lobbyPlayerEmpty.hidden = entries.length > 0;
+
+    const content = document.createDocumentFragment();
+    entries.forEach((entry) => {
+      const item = document.createElement("li");
+      item.className = entry.id === currentPlayerId
+        ? "waiting-player-list__item waiting-player-list__item--current"
+        : "waiting-player-list__item";
+
+      const name = document.createElement("span");
+      name.className = "waiting-player-list__name";
+      name.textContent = entry.name;
+
+      const state = document.createElement("span");
+      state.className = "waiting-player-list__state";
+      state.textContent = entry.id === currentPlayerId ? "Você" : "Aguardando";
+      item.append(name, state);
+      content.append(item);
+    });
+    lobbyPlayerList.append(content);
     leaveLobbyButton.hidden = !isWaitingGame();
   }
 
