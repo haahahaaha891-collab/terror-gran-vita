@@ -323,8 +323,8 @@
       <button class="floating-action scan-qr-button" id="open-qr-scanner" type="button">
         Escanear QR Code
       </button>
-      <button class="floating-action" id="chat-toggle" type="button">
-        Chat <span class="mini-badge" id="player-chat-badge" hidden></span>
+      <button class="floating-action" id="chat-toggle" type="button" aria-label="Abrir chat">
+        Chat <span class="mini-badge" id="player-chat-badge" aria-live="polite" hidden></span>
       </button>
       <button class="floating-action" id="rules-toggle" type="button">Regras</button>
       <button class="floating-action" id="riddle-toggle" type="button">Ver charada atual</button>
@@ -365,6 +365,7 @@
         <section class="victory-card" id="victory-card" hidden>
           <p class="card-kicker">Vitória</p>
           <p id="victory-message"></p>
+          <p class="victory-countdown-note" id="victory-countdown-note" hidden></p>
         </section>
       </div>
     </section>

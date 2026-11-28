@@ -594,7 +594,7 @@ button.modal-close:hover {
 }
 
 .hint-card p:last-child,
-.victory-card p:last-child {
+.victory-card > p:not(.card-kicker) {
   margin: 0;
   color: var(--text);
   font-size: clamp(1.05rem, 2vw, 1.25rem);
@@ -613,6 +613,72 @@ button.modal-close:hover {
 .victory-card {
   border-color: rgba(255, 102, 91, 0.58);
   background: linear-gradient(135deg, rgba(235, 77, 67, 0.24), rgba(248, 242, 231, 0.05));
+}
+
+.victory-countdown-note {
+  margin: 1rem 0 0;
+  border-top: 1px solid rgba(255, 102, 91, 0.46);
+  color: #fff4ef;
+  font-size: clamp(1rem, 2.4vw, 1.25rem);
+  font-weight: 800;
+  line-height: 1.48;
+  padding-top: 1rem;
+}
+
+.game-modal.phase-modal--victory {
+  z-index: 20;
+}
+
+.phase-modal--victory .modal-panel {
+  width: min(100%, 48rem);
+  overflow: hidden;
+  border-color: rgba(255, 132, 119, 0.86);
+  background:
+    radial-gradient(circle at 50% 5%, rgba(255, 102, 91, 0.35), transparent 20rem),
+    radial-gradient(circle at 8% 92%, rgba(248, 242, 231, 0.12), transparent 18rem),
+    #120709;
+  box-shadow: 0 0 0 1px rgba(255, 102, 91, 0.17), 0 0 4.5rem rgba(235, 77, 67, 0.32), 0 2rem 6rem rgba(0, 0, 0, 0.78);
+  text-align: center;
+}
+
+.phase-modal--victory .modal-panel::before {
+  position: absolute;
+  inset: 0;
+  border: 1px solid rgba(248, 242, 231, 0.08);
+  content: "";
+  opacity: 0.8;
+  pointer-events: none;
+}
+
+.phase-modal--victory .eyebrow,
+.phase-modal--victory .card-kicker {
+  color: #ffc7bf;
+}
+
+.phase-modal--victory .modal-panel h2 {
+  position: relative;
+  z-index: 1;
+  max-width: 12ch;
+  margin: 0 auto 1.5rem;
+  color: #fff4ef;
+  font-size: clamp(3rem, 10vw, 6.5rem);
+  letter-spacing: -0.075em;
+  line-height: 0.82;
+  text-shadow: 0 0 1.5rem rgba(255, 102, 91, 0.64);
+}
+
+.phase-modal--victory .victory-card {
+  position: relative;
+  z-index: 1;
+  margin-top: 0;
+  border-color: rgba(255, 211, 204, 0.72);
+  background: rgba(8, 4, 6, 0.58);
+  box-shadow: inset 0 0 2.5rem rgba(235, 77, 67, 0.12);
+  text-align: left;
+}
+
+.phase-modal--victory .victory-card p:last-child {
+  font-size: clamp(1.08rem, 2.5vw, 1.35rem);
 }
 
 .modal-panel--error { width: min(100%, 38rem); border-color: rgba(255, 102, 91, 0.7); }
@@ -1256,6 +1322,33 @@ select option { background: var(--surface); color: var(--text); }
 
 .chat-notification[hidden],
 .mini-badge[hidden] { display: none; }
+
+.chat-notification:not([hidden]),
+.floating-action--unread .mini-badge {
+  border: 1px solid #fff4ef;
+  background: #ff3d35;
+  box-shadow: 0 0 0 0.2rem rgba(255, 61, 53, 0.18), 0 0 1.1rem rgba(255, 61, 53, 0.72);
+  animation: chat-alert 1.25s ease-in-out infinite;
+}
+
+button.floating-action.floating-action--unread {
+  border-color: #ff857a;
+  background: linear-gradient(135deg, rgba(124, 22, 27, 0.98), rgba(46, 10, 13, 0.96));
+  box-shadow: 0 0 0 0.16rem rgba(255, 61, 53, 0.18), 0 0.9rem 2rem rgba(235, 77, 67, 0.32);
+  color: #fff4ef;
+}
+
+button.floating-action.floating-action--unread:hover:not(:disabled) {
+  border-color: #fff4ef;
+  background: linear-gradient(135deg, #b4262e, #4b0d12);
+}
+
+@keyframes chat-alert {
+  50% {
+    box-shadow: 0 0 0 0.42rem rgba(255, 61, 53, 0), 0 0 1.55rem rgba(255, 61, 53, 0.92);
+    transform: scale(1.06);
+  }
+}
 
 .floating-actions {
   position: fixed;

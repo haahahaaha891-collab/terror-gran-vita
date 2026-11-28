@@ -271,6 +271,7 @@
   const phaseHint = document.querySelector("#phase-hint");
   const victoryCard = document.querySelector("#victory-card");
   const victoryMessage = document.querySelector("#victory-message");
+  const victoryCountdownNote = document.querySelector("#victory-countdown-note");
 
   const qrErrorModal = document.querySelector("#qr-error-modal");
   const qrErrorTitle = document.querySelector("#qr-error-title");
@@ -1015,21 +1016,43 @@
   }
 
   function renderPlayerChat() {
-    if (!getActivePlayer()) return;
+    if (!getActivePlayer()) {
+      playerChatBadge.hidden = true;
+      chatToggle.classList.remove("floating-action--unread");
+      chatToggle.setAttribute("aria-label", "Abrir chat");
+      return;
+    }
+    if (!chatModal.hidden) markChatSeen(PLAYER_LAST_SEEN_KEY);
     const messages = readChat();
     renderChatList(playerChatList, playerChatEmpty, messages);
     const unread = unreadChatCount("admin", PLAYER_LAST_SEEN_KEY);
     playerChatBadge.hidden = unread === 0;
     playerChatBadge.textContent = unread > 9 ? "9+" : String(unread);
+    playerChatBadge.setAttribute(
+      "aria-label",
+      unread === 1 ? "1 mensagem nova" : `${unread} mensagens novas`
+    );
+    chatToggle.classList.toggle("floating-action--unread", unread > 0);
+    chatToggle.setAttribute(
+      "aria-label",
+      unread === 0
+        ? "Abrir chat"
+        : `Abrir chat: ${unread === 1 ? "1 mensagem nova" : `${unread} mensagens novas`}`
+    );
   }
 
   function renderAdminChat() {
     if (!isAdminAuthenticated()) return;
+    if (!adminScreen.hidden) markChatSeen(ADMIN_LAST_SEEN_KEY);
     const messages = readChat();
     renderChatList(adminChatList, adminChatEmpty, messages);
     const unread = unreadChatCount("player", ADMIN_LAST_SEEN_KEY);
     adminChatBadge.hidden = unread === 0;
     adminChatBadge.textContent = unread > 9 ? "9+" : `${unread} nova${unread === 1 ? "" : "s"}`;
+    adminChatBadge.setAttribute(
+      "aria-label",
+      unread === 1 ? "1 mensagem nova" : `${unread} mensagens novas`
+    );
   }
 
   function renderChatViews() {
@@ -1288,7 +1311,7 @@
     showLeaderboard({ focus: false });
     if (winnerExperienceShownFor === winnerToken) return;
     winnerExperienceShownFor = winnerToken;
-    showPhaseExperience(LAST_STAGE);
+    showPhaseExperience(LAST_STAGE, gameState);
   }
 
   function modalList() {
@@ -1621,6 +1644,8 @@
   function showInitialHint() {
     const riddle = PROLOGUE_RIDDLE;
     resetVideo();
+    phaseModal.classList.remove("phase-modal--victory");
+    closePhaseModalButton.textContent = "Fechar";
     videoWrap.hidden = true;
     playVideoButton.hidden = true;
     phaseModal.setAttribute("aria-describedby", "phase-hint");
@@ -1631,28 +1656,46 @@
     phaseHint.textContent = riddle.text;
     hintCard.hidden = false;
     victoryCard.hidden = true;
+    victoryCountdownNote.hidden = true;
+    victoryCountdownNote.textContent = "";
+    phaseLocation.hidden = false;
     openModal(phaseModal, phaseTitle);
   }
 
-  function showPhaseExperience(stage) {
+  function showPhaseExperience(stage, victoryGameState = readGameState()) {
     const riddle = currentRiddleForStage(stage);
+    const isEpicVictory = stage === LAST_STAGE;
     clearTensionTimer();
     riddleAvailable = true;
+    phaseModal.classList.toggle("phase-modal--victory", isEpicVictory);
+    closePhaseModalButton.textContent = isEpicVictory ? "Ver placar" : "Fechar";
     phaseKicker.textContent =
-      stage === LAST_STAGE ? "Fase 12 · Missão concluída" : `Fase ${stage} concluída`;
+      isEpicVictory ? "Fase 12 · A morte perdeu" : `Fase ${stage} concluída`;
     phaseModal.setAttribute(
       "aria-describedby",
-      stage === LAST_STAGE ? "victory-message" : "phase-hint"
+      isEpicVictory ? "victory-message victory-countdown-note" : "phase-hint"
     );
-    phaseTitle.textContent = stage === LAST_STAGE ? "Você sobreviveu" : "Próxima charada liberada";
+    phaseTitle.textContent = isEpicVictory ? "Você venceu a morte." : "Próxima charada liberada";
     phaseLocation.textContent = `Local: ${riddle.location}`;
-    hintLabel.textContent = stage === LAST_STAGE ? "Rota final" : riddle.label;
+    phaseLocation.hidden = isEpicVictory;
+    hintLabel.textContent = riddle.label;
     phaseHint.textContent = riddle.text;
-    hintCard.hidden = false;
-    victoryCard.hidden = stage !== LAST_STAGE;
-    victoryMessage.textContent = stage === LAST_STAGE ? VICTORY_MESSAGE : "";
+    hintCard.hidden = isEpicVictory;
+    victoryCard.hidden = !isEpicVictory;
+    victoryMessage.textContent = isEpicVictory
+      ? `${victoryGameState.winnerName || "Você"} escapou do pesadelo. ${VICTORY_MESSAGE}`
+      : "";
+    victoryCountdownNote.hidden = !isEpicVictory;
+    victoryCountdownNote.textContent = isEpicVictory
+      ? "O cronômetro de 01:30 foi disparado para os outros sobreviventes. Você é a única pessoa que escapou."
+      : "";
+    if (isEpicVictory) {
+      resetVideo();
+      videoWrap.hidden = true;
+      playVideoButton.hidden = true;
+    }
     openModal(phaseModal, phaseTitle);
-    prepareVideo(`videos/fase${stage}.mp4`);
+    if (!isEpicVictory) prepareVideo(`videos/fase${stage}.mp4`);
     updateFloatingActions();
   }
 
@@ -1799,8 +1842,13 @@
     if (result.status === "advanced" || result.status === "won") {
       clearQrParameter();
       clearTensionTimer();
+      if (result.status === "won") {
+        winnerExperienceShownFor = String(
+          result.gameState?.winnerAt || result.gameState?.countdownEndsAt || "winner"
+        );
+      }
       showLeaderboard({ focus: false });
-      showPhaseExperience(stage);
+      showPhaseExperience(stage, result.gameState);
       return true;
     }
 
