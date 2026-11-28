@@ -9,6 +9,8 @@
     />
     <title>Terror Gran Vita — 27.11.2026</title>
     <link rel="stylesheet" href="style.css" />
+    <!-- Fallback leve para aparelhos sem BarcodeDetector nativo. -->
+    <script defer src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
     <!-- SDK modular do Firebase (CDN 10.x). script.js aguarda este carregamento. -->
     <script type="module">
       import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
@@ -25,7 +27,7 @@
         query,
         runTransaction,
         setDoc,
-        updateDoc,
+        writeBatch,
       } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
       window.TerrorGranVitaFirebaseReady = Promise.resolve({
@@ -42,7 +44,7 @@
         query,
         runTransaction,
         setDoc,
-        updateDoc,
+        writeBatch,
       });
       window.dispatchEvent(new Event("terrorgranvita:firebase-ready"));
     </script>
@@ -81,6 +83,14 @@
         <p class="cloud-status" id="cloud-status" role="status" aria-live="polite">
           Conectando à sala em nuvem…
         </p>
+        <section class="welcome-roster" aria-labelledby="welcome-roster-title">
+          <div class="welcome-roster__header">
+            <h2 id="welcome-roster-title">Sobreviventes na sala</h2>
+            <span id="welcome-player-count" aria-live="polite"></span>
+          </div>
+          <ol class="welcome-player-list" id="welcome-player-list" aria-live="polite"></ol>
+          <p class="empty-state" id="welcome-player-empty">A sala ainda está vazia.</p>
+        </section>
         <button class="admin-access" id="open-admin" type="button">
           Acesso do Mestre
         </button>
@@ -139,6 +149,25 @@
         <p class="intro">
           O Mestre fechou a sala. Não é mais possível entrar ou trocar de jogador.
         </p>
+      </section>
+
+      <section
+        class="screen finale-screen"
+        id="finale-screen"
+        aria-labelledby="finale-title"
+        hidden
+      >
+        <p class="eyebrow">A morte escolheu um sobrevivente</p>
+        <div class="finale-card">
+          <p class="card-kicker">Fim do pesadelo</p>
+          <h1 id="finale-title" tabindex="-1">A porta se fechou.</h1>
+          <p class="finale-winner" id="finale-winner" aria-live="assertive"></p>
+          <p class="finale-copy">
+            Corra enquanto ainda há tempo. Quando o relógio zerar, os demais serão levados pela escuridão.
+          </p>
+          <time class="finale-countdown" id="finale-countdown" aria-live="assertive">01:30</time>
+          <p class="finale-status" id="finale-status" aria-live="polite"></p>
+        </div>
       </section>
 
       <section
@@ -230,7 +259,10 @@
           </p>
         </div>
 
-        <button id="start-survival" type="button">Iniciar Sobrevivência</button>
+        <div class="admin-game-actions">
+          <button id="start-survival" type="button">Iniciar Sobrevivência</button>
+          <button class="reset-button" id="reset-survival" type="button">Reiniciar / Resetar Pesadelo</button>
+        </div>
         <p class="admin-feedback" id="admin-feedback" role="alert" aria-live="polite"></p>
 
         <section class="admin-section" aria-labelledby="qr-checklist-title">
@@ -284,6 +316,9 @@
     </main>
 
     <nav class="floating-actions" id="floating-actions" aria-label="Ferramentas da partida" hidden>
+      <button class="floating-action scan-qr-button" id="open-qr-scanner" type="button">
+        Escanear QR Code
+      </button>
       <button class="floating-action" id="chat-toggle" type="button">
         Chat <span class="mini-badge" id="player-chat-badge" hidden></span>
       </button>
@@ -314,6 +349,9 @@
         <button class="sound-button" id="play-video" type="button">
           Reproduzir vídeo com som
         </button>
+        <button class="scan-qr-button" id="open-qr-scanner-from-phase" type="button">
+          Escanear QR Code
+        </button>
 
         <section class="hint-card" id="hint-card">
           <p class="card-kicker" id="hint-label">Próxima charada</p>
@@ -324,6 +362,35 @@
           <p class="card-kicker">Vitória</p>
           <p id="victory-message"></p>
         </section>
+      </div>
+    </section>
+
+    <section
+      class="game-modal scanner-modal"
+      id="qr-scanner-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="qr-scanner-title"
+      aria-describedby="qr-scanner-status"
+      hidden
+    >
+      <div class="modal-backdrop" aria-hidden="true"></div>
+      <div class="modal-panel scanner-panel">
+        <button class="modal-close" id="close-qr-scanner" type="button">Fechar câmera</button>
+        <p class="eyebrow">Leitor de sobrevivência</p>
+        <h2 id="qr-scanner-title" tabindex="-1">Escanear QR Code</h2>
+        <p class="modal-message">Aponte a câmera traseira para o QR Code da fase atual.</p>
+        <div class="scanner-video-wrap">
+          <video id="qr-scanner-video" autoplay muted playsinline></video>
+          <canvas id="qr-scanner-canvas" hidden></canvas>
+        </div>
+        <p class="scanner-status" id="qr-scanner-status" role="status" aria-live="polite">
+          Preparando a câmera…
+        </p>
+        <div class="scanner-actions">
+          <button class="text-button" id="retry-qr-scanner" type="button">Tentar novamente</button>
+          <button id="close-qr-scanner-secondary" type="button">Cancelar</button>
+        </div>
       </div>
     </section>
 
@@ -413,6 +480,9 @@
         <h2 id="riddle-title" tabindex="-1"></h2>
         <p class="riddle-location" id="riddle-location"></p>
         <p class="riddle-text" id="riddle-text"></p>
+        <button class="scan-qr-button" id="open-qr-scanner-from-riddle" type="button">
+          Escanear QR Code
+        </button>
       </div>
     </section>
   </body>

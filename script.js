@@ -20,7 +20,7 @@
   const MAX_CHAT_LENGTH = 320;
   const MAX_CHAT_MESSAGES = 100;
   const LAST_STAGE = 12;
-  const TENSION_DURATION_MS = 5200;
+  const FINALE_DURATION_MS = 90 * 1000;
 
   // O briefing traz um prólogo e 12 QR Codes para 12 URLs. O Portão é tratado
   // como abertura não numerada; QR 01 até QR 12 permanecem no roteiro oficial.
@@ -147,6 +147,18 @@
   let currentPlayerId = readCurrentPlayerId();
   let tensionTimer = null;
   let tensionShownFor = null;
+  let winnerExperienceShownFor = null;
+  let finaleTimer = null;
+  let finaleTimerDeadline = null;
+  let finaleFinalizationRequested = false;
+  let finaleFinalizationTimer = null;
+  let finaleFinalizationDeadline = null;
+  let resetInProgress = false;
+  let qrScannerStream = null;
+  let qrScannerFrame = null;
+  let qrScannerSession = 0;
+  let qrBarcodeDetector = null;
+  let qrBarcodeDetectorChecked = false;
   let riddleAvailable = false;
   let firebaseApi = null;
   let db = null;
@@ -156,7 +168,16 @@
   let pendingPlayer = null;
   const cloud = {
     players: [],
-    gameState: { status: "lobby", startedAt: null, startedBy: null },
+    gameState: {
+      status: "waiting",
+      startedAt: null,
+      startedBy: null,
+      winnerId: null,
+      winnerName: null,
+      winnerAt: null,
+      countdownEndsAt: null,
+      finishedAt: null,
+    },
     checklist: {},
     chat: [],
   };
@@ -165,6 +186,7 @@
   const lobbyScreen = document.querySelector("#lobby-screen");
   const tensionScreen = document.querySelector("#tension-screen");
   const entryClosedScreen = document.querySelector("#entry-closed-screen");
+  const finaleScreen = document.querySelector("#finale-screen");
   const leaderboardScreen = document.querySelector("#leaderboard-screen");
   const adminLoginScreen = document.querySelector("#admin-login-screen");
   const adminScreen = document.querySelector("#admin-screen");
@@ -173,6 +195,7 @@
     lobbyScreen,
     tensionScreen,
     entryClosedScreen,
+    finaleScreen,
     leaderboardScreen,
     adminLoginScreen,
     adminScreen,
@@ -182,6 +205,9 @@
   const playerNameInput = document.querySelector("#player-name");
   const nameError = document.querySelector("#name-error");
   const cloudStatus = document.querySelector("#cloud-status");
+  const welcomePlayerList = document.querySelector("#welcome-player-list");
+  const welcomePlayerCount = document.querySelector("#welcome-player-count");
+  const welcomePlayerEmpty = document.querySelector("#welcome-player-empty");
   const openAdminButton = document.querySelector("#open-admin");
   const lobbyTitle = document.querySelector("#lobby-title");
   const lobbyPlayer = document.querySelector("#lobby-player");
@@ -190,6 +216,10 @@
   const tensionTitle = document.querySelector("#tension-title");
   const tensionStatus = document.querySelector("#tension-status");
   const entryClosedTitle = document.querySelector("#entry-closed-title");
+  const finaleTitle = document.querySelector("#finale-title");
+  const finaleWinner = document.querySelector("#finale-winner");
+  const finaleCountdown = document.querySelector("#finale-countdown");
+  const finaleStatus = document.querySelector("#finale-status");
 
   const leaderboardList = document.querySelector("#leaderboard-list");
   const emptyState = document.querySelector("#empty-state");
@@ -206,6 +236,7 @@
   const adminPlayerList = document.querySelector("#admin-player-list");
   const adminEmptyState = document.querySelector("#admin-empty-state");
   const startSurvivalButton = document.querySelector("#start-survival");
+  const resetSurvivalButton = document.querySelector("#reset-survival");
   const adminFeedback = document.querySelector("#admin-feedback");
   const logoutAdminButton = document.querySelector("#logout-admin");
   const qrChecklistBody = document.querySelector("#qr-checklist-body");
@@ -218,6 +249,7 @@
   const markChatReadButton = document.querySelector("#mark-chat-read");
 
   const floatingActions = document.querySelector("#floating-actions");
+  const openQrScannerButton = document.querySelector("#open-qr-scanner");
   const chatToggle = document.querySelector("#chat-toggle");
   const rulesToggle = document.querySelector("#rules-toggle");
   const riddleToggle = document.querySelector("#riddle-toggle");
@@ -232,6 +264,7 @@
   const phaseVideo = document.querySelector("#phase-video");
   const videoStatus = document.querySelector("#video-status");
   const playVideoButton = document.querySelector("#play-video");
+  const openQrScannerFromPhaseButton = document.querySelector("#open-qr-scanner-from-phase");
   const hintCard = document.querySelector("#hint-card");
   const hintLabel = document.querySelector("#hint-label");
   const phaseHint = document.querySelector("#phase-hint");
@@ -242,6 +275,15 @@
   const qrErrorTitle = document.querySelector("#qr-error-title");
   const qrErrorMessage = document.querySelector("#qr-error-message");
   const closeErrorModalButton = document.querySelector("#close-error-modal");
+
+  const qrScannerModal = document.querySelector("#qr-scanner-modal");
+  const qrScannerTitle = document.querySelector("#qr-scanner-title");
+  const qrScannerVideo = document.querySelector("#qr-scanner-video");
+  const qrScannerCanvas = document.querySelector("#qr-scanner-canvas");
+  const qrScannerStatus = document.querySelector("#qr-scanner-status");
+  const closeQrScannerButton = document.querySelector("#close-qr-scanner");
+  const closeQrScannerSecondaryButton = document.querySelector("#close-qr-scanner-secondary");
+  const retryQrScannerButton = document.querySelector("#retry-qr-scanner");
 
   const chatModal = document.querySelector("#chat-modal");
   const closeChatModalButton = document.querySelector("#close-chat-modal");
@@ -262,6 +304,7 @@
   const riddleTitle = document.querySelector("#riddle-title");
   const riddleLocation = document.querySelector("#riddle-location");
   const riddleText = document.querySelector("#riddle-text");
+  const openQrScannerFromRiddleButton = document.querySelector("#open-qr-scanner-from-riddle");
 
   function setCloudStatus(message, state = "") {
     cloudStatus.textContent = message;
@@ -282,11 +325,31 @@
   }
 
   function normalizeGameState(data = {}) {
+    const rawStatus = String(data.status || "waiting");
+    const status =
+      rawStatus === "started"
+        ? "started"
+        : rawStatus === "resetting"
+          ? "resetting"
+        : rawStatus === "final-countdown" || rawStatus === "finale"
+          ? "final-countdown"
+          : rawStatus === "finished"
+            ? "finished"
+            : "waiting";
+    const winnerAt = timestampToMillis(data.winnerAt) || null;
+    const countdownEndsAt =
+      timestampToMillis(data.countdownEndsAt) ||
+      (winnerAt ? winnerAt + FINALE_DURATION_MS : null);
     return {
-      status: data.status === "started" ? "started" : "lobby",
+      status,
       startedAt: timestampToMillis(data.startedAt) || null,
       startedBy: data.startedBy === ADMIN_NAME ? ADMIN_NAME : null,
       waitingPlayerCount: Math.max(0, Number(data.waitingPlayerCount) || 0),
+      winnerId: data.winnerId ? String(data.winnerId) : null,
+      winnerName: normalizeName(data.winnerName) || null,
+      winnerAt,
+      countdownEndsAt,
+      finishedAt: timestampToMillis(data.finishedAt) || null,
     };
   }
 
@@ -300,9 +363,22 @@
       nameKey: nameKey(data.nameKey || name),
       stage,
       completed: Boolean(data.completed) || stage === LAST_STAGE,
+      eliminated: Boolean(data.eliminated),
       joinedAt: timestampToMillis(data.joinedAt),
       updatedAt: timestampToMillis(data.updatedAt),
     };
+  }
+
+  function isWaitingGame(gameState = readGameState()) {
+    return gameState.status === "waiting";
+  }
+
+  function isFinaleGame(gameState = readGameState()) {
+    return gameState.status === "final-countdown" || gameState.status === "finished";
+  }
+
+  function isWinner(player, gameState = readGameState()) {
+    return Boolean(player && gameState.winnerId && player.id === gameState.winnerId);
   }
 
   function normalizeCloudMessage(id, data = {}) {
@@ -383,10 +459,15 @@
 
       if (!gameSnapshot.exists()) {
         transaction.set(refs.game, {
-          status: "lobby",
+          status: "waiting",
           startedAt: null,
           startedBy: null,
           waitingPlayerCount: 0,
+          winnerId: null,
+          winnerName: null,
+          winnerAt: null,
+          countdownEndsAt: null,
+          finishedAt: null,
           updatedAt: now,
         });
       }
@@ -493,7 +574,7 @@
         "orderBy",
         "limit",
         "addDoc",
-        "updateDoc",
+        "writeBatch",
         "runTransaction",
       ];
       if (!requiredApi.every((method) => typeof firebaseApi[method] === "function")) {
@@ -546,15 +627,27 @@
   }
 
   function readLeaderboard() {
-    const players = cloud.players.map((player) => ({ ...player }));
+    const gameState = readGameState();
+    const players = cloud.players.map((player) => ({
+      ...player,
+      eliminated: isPlayerEliminated(player, gameState),
+    }));
     if (pendingPlayer && !players.some((player) => player.id === pendingPlayer.id)) {
-      players.push({ ...pendingPlayer });
+      players.push({
+        ...pendingPlayer,
+        eliminated: isPlayerEliminated(pendingPlayer, gameState),
+      });
     }
     return players;
   }
 
   function readGameState() {
     return { ...cloud.gameState };
+  }
+
+  function isPlayerEliminated(player, gameState = readGameState()) {
+    if (!player || isWinner(player, gameState)) return false;
+    return Boolean(player.eliminated || (gameState.status === "finished" && gameState.winnerId));
   }
 
   function defaultQrChecklist() {
@@ -636,7 +729,9 @@
   }
 
   function progressText(player) {
-    return player.completed ? "Concluído" : `Fase ${player.stage} de ${LAST_STAGE}`;
+    if (player.completed) return "Venceu a morte";
+    if (player.eliminated) return "Eliminado pelo tempo";
+    return `Fase ${player.stage} de ${LAST_STAGE}`;
   }
 
   function showOnlyScreen(activeScreen) {
@@ -659,7 +754,9 @@
       const item = document.createElement("li");
       item.className = entry.completed
         ? "leaderboard-item leaderboard-item--completed"
-        : "leaderboard-item";
+        : entry.eliminated
+          ? "leaderboard-item leaderboard-item--eliminated"
+          : "leaderboard-item";
 
       const rank = document.createElement("span");
       rank.className = "leaderboard-rank";
@@ -673,13 +770,17 @@
       stage.className = "leaderboard-stage";
       stage.setAttribute(
         "aria-label",
-        entry.completed ? "Jogo concluído na fase 12" : `Fase ${entry.stage}`
+        entry.completed
+          ? "Venceu a morte na fase 12"
+          : entry.eliminated
+            ? "Eliminado pelo tempo"
+            : `Fase ${entry.stage}`
       );
 
       const stageLabel = document.createElement("span");
-      stageLabel.textContent = entry.completed ? "Concluído" : "Fase";
+      stageLabel.textContent = entry.completed ? "Venceu" : entry.eliminated ? "Fim" : "Fase";
       const stageNumber = document.createElement("strong");
-      stageNumber.textContent = String(entry.stage).padStart(2, "0");
+      stageNumber.textContent = entry.completed ? "✓" : entry.eliminated ? "00" : String(entry.stage).padStart(2, "0");
 
       stage.append(stageLabel, stageNumber);
       item.append(rank, name, stage);
@@ -693,6 +794,31 @@
       : "Acompanhe quem chegou mais longe.";
   }
 
+  function renderWelcomeRoster() {
+    const entries = sortedEntries(readLeaderboard());
+    welcomePlayerList.replaceChildren();
+    welcomePlayerEmpty.hidden = entries.length > 0;
+    welcomePlayerCount.textContent =
+      entries.length === 1 ? "1 presente" : `${entries.length} presentes`;
+
+    const content = document.createDocumentFragment();
+    entries.forEach((entry) => {
+      const item = document.createElement("li");
+      item.className = entry.completed
+        ? "welcome-player welcome-player--winner"
+        : entry.eliminated
+          ? "welcome-player welcome-player--eliminated"
+          : "welcome-player";
+      const name = document.createElement("span");
+      name.textContent = entry.name;
+      const state = document.createElement("span");
+      state.textContent = entry.completed ? "Venceu" : entry.eliminated ? "Eliminado" : "Na sala";
+      item.append(name, state);
+      content.append(item);
+    });
+    welcomePlayerList.append(content);
+  }
+
   function renderLobby() {
     const entries = readLeaderboard();
     const player = getActivePlayer(entries);
@@ -703,7 +829,7 @@
       total === 1
         ? "1 sobrevivente aguarda na sala."
         : `${total} sobreviventes aguardam na sala.`;
-    leaveLobbyButton.hidden = readGameState().status !== "lobby";
+    leaveLobbyButton.hidden = !isWaitingGame();
   }
 
   function renderAdminPlayers() {
@@ -711,20 +837,27 @@
     const entries = sortedEntries(readLeaderboard());
     adminPlayerList.replaceChildren();
     adminEmptyState.hidden = entries.length > 0;
-    startSurvivalButton.hidden = gameState.status === "started";
-    startSurvivalButton.disabled = gameState.status === "lobby" && entries.length === 0;
+    startSurvivalButton.hidden = !isWaitingGame(gameState);
+    startSurvivalButton.disabled = isWaitingGame(gameState) && entries.length === 0;
+    resetSurvivalButton.disabled =
+      !cloudReady || cloudFailed || resetInProgress || gameState.status === "resetting";
 
-    adminStatus.textContent =
-      gameState.status === "started"
-        ? "Sobrevivência iniciada · entradas e saídas encerradas."
-        : `Sala aberta · ${entries.length} ${entries.length === 1 ? "jogador" : "jogadores"} aguardando.`;
-
-    if (gameState.status === "started") {
+    if (isWaitingGame(gameState)) {
+      adminStatus.textContent = `Sala aberta · ${entries.length} ${entries.length === 1 ? "jogador" : "jogadores"} aguardando.`;
+      adminFeedback.textContent =
+        entries.length === 0 ? "Aguardando ao menos um jogador para iniciar." : "";
+    } else if (gameState.status === "started") {
+      adminStatus.textContent = "Sobrevivência iniciada · entradas e saídas encerradas.";
       adminFeedback.textContent = "A sala foi fechada. O jogo está em andamento.";
-    } else if (entries.length === 0) {
-      adminFeedback.textContent = "Aguardando ao menos um jogador para iniciar.";
+    } else if (gameState.status === "resetting") {
+      adminStatus.textContent = "Reset em andamento · a sala permanece fechada durante a limpeza.";
+      adminFeedback.textContent = "Removendo jogadores e reservas de nomes da sala…";
+    } else if (gameState.status === "final-countdown") {
+      adminStatus.textContent = `${gameState.winnerName || "Um sobrevivente"} venceu a morte. A contagem final está ativa.`;
+      adminFeedback.textContent = "Use o reset apenas quando a experiência tiver terminado.";
     } else {
-      adminFeedback.textContent = "";
+      adminStatus.textContent = `${gameState.winnerName || "Um sobrevivente"} escapou. O pesadelo foi encerrado.`;
+      adminFeedback.textContent = "A sala pode ser aberta novamente pelo botão de reset.";
     }
 
     const content = document.createDocumentFragment();
@@ -732,7 +865,9 @@
       const item = document.createElement("li");
       item.className = entry.completed
         ? "leaderboard-item leaderboard-item--completed"
-        : "leaderboard-item";
+        : entry.eliminated
+          ? "leaderboard-item leaderboard-item--eliminated"
+          : "leaderboard-item";
 
       const rank = document.createElement("span");
       rank.className = "leaderboard-rank";
@@ -745,12 +880,15 @@
       const statusLabel = document.createElement("span");
       const statusValue = document.createElement("strong");
 
-      if (gameState.status === "lobby") {
+      if (isWaitingGame(gameState)) {
         statusLabel.textContent = "Status";
         statusValue.textContent = "Aguardando";
       } else if (entry.completed) {
         statusLabel.textContent = "Status";
-        statusValue.textContent = "Concluído";
+        statusValue.textContent = "Venceu";
+      } else if (entry.eliminated) {
+        statusLabel.textContent = "Status";
+        statusValue.textContent = "Eliminado";
       } else {
         statusLabel.textContent = "Fase";
         statusValue.textContent = String(entry.stage).padStart(2, "0");
@@ -773,10 +911,13 @@
       const phase = index + 1;
       const row = document.createElement("tr");
       const qrCell = document.createElement("td");
+      qrCell.dataset.label = "QR";
       qrCell.textContent = String(phase).padStart(2, "0");
       const locationCell = document.createElement("td");
+      locationCell.dataset.label = "Local";
       locationCell.textContent = location;
       const statusCell = document.createElement("td");
+      statusCell.dataset.label = "Status";
       const select = document.createElement("select");
       select.setAttribute("aria-label", `Status do QR ${phase}`);
 
@@ -789,7 +930,7 @@
 
       select.value = checklist[phase];
 
-      select.addEventListener("change", () => updateQrStatus(phase, select.value));
+      select.addEventListener("change", () => void updateQrStatus(phase, select.value, select));
       statusCell.append(select);
       row.append(qrCell, locationCell, statusCell);
       content.append(row);
@@ -889,6 +1030,7 @@
 
   function renderDataViews() {
     renderLeaderboard();
+    renderWelcomeRoster();
     renderLobby();
     renderChatViews();
     if (adminRequested && isAdminAuthenticated()) renderAdmin();
@@ -898,19 +1040,25 @@
   function updateFloatingActions() {
     const player = getActivePlayer();
     const gameState = readGameState();
-    const canChat = !adminRequested && Boolean(player);
+    const canChat =
+      !adminRequested && Boolean(player) && !isFinaleGame(gameState) && gameState.status !== "resetting";
     const canUseGameTools = canChat && gameState.status === "started";
+    const canScan = canUseGameTools && !player.completed && !player.eliminated;
 
     chatToggle.hidden = !canChat;
     rulesToggle.hidden = !canUseGameTools;
     riddleToggle.hidden = !canUseGameTools || !riddleAvailable;
+    openQrScannerButton.hidden = !canScan;
+    openQrScannerFromPhaseButton.hidden = !canScan;
+    openQrScannerFromRiddleButton.hidden = !canScan;
     floatingActions.hidden = !canChat;
   }
 
   function showWelcome(message = "") {
     clearTensionTimer();
+    clearFinaleTimer();
     riddleAvailable = false;
-    if (readGameState().status === "started") {
+    if (!isWaitingGame()) {
       showEntryClosed();
       return;
     }
@@ -922,7 +1070,7 @@
   }
 
   function showLobby({ focus = true } = {}) {
-    if (readGameState().status === "started") {
+    if (!isWaitingGame()) {
       handleGameStateChange();
       return;
     }
@@ -945,6 +1093,8 @@
 
   function showEntryClosed({ focus = true } = {}) {
     clearTensionTimer();
+    clearFinaleTimer();
+    stopQrScanner();
     leaveLobbyButton.hidden = true;
     showOnlyScreen(entryClosedScreen);
     updateFloatingActions();
@@ -953,6 +1103,8 @@
 
   function showAdminLogin({ focus = true } = {}) {
     clearTensionTimer();
+    clearFinaleTimer();
+    stopQrScanner();
     dismissOpenModals();
     showOnlyScreen(adminLoginScreen);
     adminPasswordInput.value = "";
@@ -987,7 +1139,7 @@
       showEntryClosed();
       return;
     }
-    if (player.stage > 0 || player.completed) {
+    if (player.stage > 0 || player.completed || player.eliminated) {
       riddleAvailable = true;
       showLeaderboard({ focus: false });
       return;
@@ -997,38 +1149,134 @@
     if (tensionShownFor === startToken) return;
 
     tensionShownFor = startToken;
-    riddleAvailable = false;
+    riddleAvailable = true;
     clearTensionTimer();
     dismissOpenModals();
     leaveLobbyButton.hidden = true;
-    showOnlyScreen(tensionScreen);
-    tensionStatus.textContent = "A primeira pista será liberada em instantes…";
-    updateFloatingActions();
-    focusElement(tensionTitle);
+    showLeaderboard({ focus: false });
+    showInitialHint();
+  }
 
-    tensionTimer = setTimeout(() => {
-      tensionTimer = null;
-      const latestState = readGameState();
-      const latestPlayer = getActivePlayer();
-      if (
-        latestState.status !== "started" ||
-        !latestPlayer ||
-        latestPlayer.stage !== 0 ||
-        latestPlayer.completed
-      ) {
-        if (latestPlayer) showLeaderboard({ focus: false });
-        else showEntryClosed({ focus: false });
+  function clearFinaleTimer() {
+    if (finaleTimer !== null) {
+      clearInterval(finaleTimer);
+      finaleTimer = null;
+    }
+    if (finaleFinalizationTimer !== null) {
+      clearTimeout(finaleFinalizationTimer);
+      finaleFinalizationTimer = null;
+    }
+    finaleTimerDeadline = null;
+    finaleFinalizationDeadline = null;
+    finaleFinalizationRequested = false;
+  }
+
+  function formatCountdown(milliseconds) {
+    const totalSeconds = Math.max(0, Math.ceil(milliseconds / 1000));
+    const minutes = Math.floor(totalSeconds / 60);
+    const seconds = totalSeconds % 60;
+    return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+  }
+
+  async function finalizeFinaleWhenDue(deadline) {
+    if (finaleFinalizationRequested || !cloudReady || cloudFailed) return;
+    finaleFinalizationRequested = true;
+    try {
+      await firebaseApi.runTransaction(db, async (transaction) => {
+        const gameSnapshot = await transaction.get(refs.game);
+        const gameState = normalizeGameState(gameSnapshot.data());
+        if (gameState.status !== "final-countdown") return;
+        if (gameState.countdownEndsAt && Date.now() < gameState.countdownEndsAt) return;
+
+        const finishedAt = Date.now();
+        transaction.set(
+          refs.game,
+          {
+            status: "finished",
+            finishedAt,
+            countdownEndsAt: deadline || gameState.countdownEndsAt || finishedAt,
+            updatedAt: finishedAt,
+          },
+          { merge: true }
+        );
+      });
+    } catch (error) {
+      finaleFinalizationRequested = false;
+      reportCloudError(error);
+    }
+  }
+
+  function scheduleFinaleFinalization(gameState = readGameState()) {
+    if (gameState.status !== "final-countdown") return;
+    const deadline = gameState.countdownEndsAt || Date.now();
+    if (finaleFinalizationDeadline === deadline) return;
+    if (finaleFinalizationTimer !== null) clearTimeout(finaleFinalizationTimer);
+    finaleFinalizationDeadline = deadline;
+    finaleFinalizationTimer = setTimeout(() => {
+      finaleFinalizationTimer = null;
+      void finalizeFinaleWhenDue(deadline);
+    }, Math.max(0, deadline - Date.now()) + 50);
+  }
+
+  function showFinaleScreen(gameState = readGameState()) {
+    const deadline = gameState.countdownEndsAt || Date.now();
+    clearTensionTimer();
+    dismissOpenModals();
+    stopQrScanner();
+    riddleAvailable = false;
+    finaleWinner.textContent = `${gameState.winnerName || "Um sobrevivente"} venceu a morte e escapou.`;
+    showOnlyScreen(finaleScreen);
+    updateFloatingActions();
+    focusElement(finaleTitle);
+
+    const tick = () => {
+      const remaining = Math.max(0, deadline - Date.now());
+      finaleCountdown.textContent = formatCountdown(remaining);
+      if (remaining > 0 && gameState.status === "final-countdown") {
+        finaleStatus.textContent = "A escuridão está se aproximando…";
         return;
       }
 
-      riddleAvailable = true;
-      showLeaderboard({ focus: false });
-      showInitialHint();
-    }, TENSION_DURATION_MS);
+      finaleCountdown.textContent = "00:00";
+      finaleStatus.textContent = "O tempo acabou. A morte levou os sobreviventes restantes.";
+      if (finaleTimer !== null) {
+        clearInterval(finaleTimer);
+        finaleTimer = null;
+      }
+      if (gameState.status === "final-countdown") void finalizeFinaleWhenDue(deadline);
+    };
+
+    const shouldRunTimer = gameState.status === "final-countdown" && deadline > Date.now();
+    if (!shouldRunTimer) {
+      clearFinaleTimer();
+      finaleTimerDeadline = deadline;
+      tick();
+      return;
+    }
+
+    if (finaleTimerDeadline !== deadline) {
+      clearFinaleTimer();
+      finaleTimerDeadline = deadline;
+      tick();
+      finaleTimer = setInterval(tick, 250);
+    } else {
+      tick();
+    }
+  }
+
+  function showWinnerOutcome(gameState = readGameState()) {
+    clearFinaleTimer();
+    scheduleFinaleFinalization(gameState);
+    const winnerToken = String(gameState.winnerAt || gameState.countdownEndsAt || "winner");
+    riddleAvailable = true;
+    showLeaderboard({ focus: false });
+    if (winnerExperienceShownFor === winnerToken) return;
+    winnerExperienceShownFor = winnerToken;
+    showPhaseExperience(LAST_STAGE);
   }
 
   function modalList() {
-    return [phaseModal, qrErrorModal, chatModal, rulesModal, riddleModal];
+    return [phaseModal, qrScannerModal, qrErrorModal, chatModal, rulesModal, riddleModal];
   }
 
   function openModal(modal, title) {
@@ -1047,6 +1295,7 @@
     if (!leaderboardScreen.hidden) focusElement(leaderboardTitle);
     else if (!lobbyScreen.hidden) focusElement(lobbyTitle);
     else if (!tensionScreen.hidden) focusElement(tensionTitle);
+    else if (!finaleScreen.hidden) focusElement(finaleTitle);
     else if (!entryClosedScreen.hidden) focusElement(entryClosedTitle);
     else if (!adminScreen.hidden) focusElement(adminTitle);
     else if (!adminLoginScreen.hidden) focusElement(adminPasswordInput);
@@ -1075,6 +1324,32 @@
     phaseModal.hidden = true;
     updateModalPageLock();
     restorePageFocus();
+  }
+
+  function stopQrScanner() {
+    qrScannerSession += 1;
+    if (qrScannerFrame !== null) {
+      cancelAnimationFrame(qrScannerFrame);
+      qrScannerFrame = null;
+    }
+    if (qrScannerStream) {
+      qrScannerStream.getTracks().forEach((track) => track.stop());
+      qrScannerStream = null;
+    }
+    try {
+      qrScannerVideo.pause();
+    } catch {
+      // Alguns navegadores não permitem pausar um vídeo antes do primeiro frame.
+    }
+    qrScannerVideo.srcObject = null;
+  }
+
+  function closeQrScanner({ restoreFocus = true } = {}) {
+    stopQrScanner();
+    if (qrScannerModal.hidden) return;
+    qrScannerModal.hidden = true;
+    updateModalPageLock();
+    if (restoreFocus) restorePageFocus();
   }
 
   function closeErrorModal() {
@@ -1109,6 +1384,7 @@
 
   function dismissOpenModals() {
     if (!phaseModal.hidden) resetVideo();
+    if (!qrScannerModal.hidden || qrScannerStream) stopQrScanner();
     modalList().forEach((modal) => {
       modal.hidden = true;
     });
@@ -1119,6 +1395,163 @@
     qrErrorTitle.textContent = title;
     qrErrorMessage.textContent = message;
     openModal(qrErrorModal, qrErrorTitle);
+  }
+
+  function getQrBarcodeDetector() {
+    if (qrBarcodeDetectorChecked) return qrBarcodeDetector;
+    qrBarcodeDetectorChecked = true;
+    if (typeof window.BarcodeDetector !== "function") return null;
+    try {
+      qrBarcodeDetector = new window.BarcodeDetector({ formats: ["qr_code"] });
+    } catch (error) {
+      console.warn("Terror Gran Vita: BarcodeDetector não disponível", error);
+      qrBarcodeDetector = null;
+    }
+    return qrBarcodeDetector;
+  }
+
+  function stageFromQrPayload(payload) {
+    const rawPayload = String(payload ?? "").trim();
+    if (!rawPayload) return null;
+
+    try {
+      const url = new URL(rawPayload, window.location.href);
+      const phases = url.searchParams.getAll("fase");
+      if (phases.length === 1 && /^(?:[1-9]|1[0-2])$/.test(phases[0])) {
+        return Number(phases[0]);
+      }
+    } catch {
+      // Conteúdos curtos como "fase=1" são tratados abaixo.
+    }
+
+    const directMatch = rawPayload.match(/^\s*(?:fase\s*[:=\-]?\s*)?([1-9]|1[0-2])\s*$/i);
+    return directMatch ? Number(directMatch[1]) : null;
+  }
+
+  function canScanCurrentQr() {
+    const player = getActivePlayer();
+    const gameState = readGameState();
+    return Boolean(
+      player &&
+        gameState.status === "started" &&
+        !player.completed &&
+        !player.eliminated
+    );
+  }
+
+  async function scanQrCameraFrame(session) {
+    if (session !== qrScannerSession || qrScannerModal.hidden || !qrScannerStream) return;
+
+    let payload = "";
+    try {
+      if (qrScannerVideo.readyState >= 2) {
+        const detector = getQrBarcodeDetector();
+        if (detector) {
+          try {
+            const codes = await detector.detect(qrScannerVideo);
+            payload = codes[0]?.rawValue || "";
+          } catch (error) {
+            console.warn("Terror Gran Vita: fallback do leitor QR ativado", error);
+            qrBarcodeDetector = null;
+          }
+        }
+        if (!payload && typeof window.jsQR === "function") {
+          const width = qrScannerVideo.videoWidth;
+          const height = qrScannerVideo.videoHeight;
+          if (width && height) {
+            qrScannerCanvas.width = width;
+            qrScannerCanvas.height = height;
+            const context = qrScannerCanvas.getContext("2d", { willReadFrequently: true });
+            if (context) {
+              context.drawImage(qrScannerVideo, 0, 0, width, height);
+              const imageData = context.getImageData(0, 0, width, height);
+              payload = window.jsQR(imageData.data, width, height, {
+                inversionAttempts: "dontInvert",
+              })?.data || "";
+            }
+          }
+        }
+      }
+    } catch (error) {
+      console.warn("Terror Gran Vita: falha ao ler frame do QR", error);
+    }
+
+    if (session !== qrScannerSession || qrScannerModal.hidden) return;
+    if (payload) {
+      const stage = stageFromQrPayload(payload);
+      if (!stage) {
+        qrScannerStatus.textContent = "Este QR Code não pertence a uma fase válida. Procure um código de 1 a 12.";
+        window.setTimeout(() => void scanQrCameraFrame(session), 700);
+        return;
+      }
+
+      qrScannerStatus.textContent = `QR da fase ${stage} reconhecido. Validando…`;
+      closeQrScanner({ restoreFocus: false });
+      await processScannedPhase(stage);
+      return;
+    }
+
+    qrScannerFrame = requestAnimationFrame(() => void scanQrCameraFrame(session));
+  }
+
+  async function startQrScanner() {
+    stopQrScanner();
+    const session = ++qrScannerSession;
+    const detector = getQrBarcodeDetector();
+    if (!detector && typeof window.jsQR !== "function") {
+      qrScannerStatus.textContent =
+        "Este navegador ainda não carregou um leitor de QR. Verifique a internet e toque em “Tentar novamente”.";
+      return;
+    }
+    if (!navigator.mediaDevices?.getUserMedia) {
+      qrScannerStatus.textContent =
+        "A câmera não é compatível com este navegador. Abra o jogo em HTTPS em um celular atualizado.";
+      return;
+    }
+
+    qrScannerStatus.textContent = "Solicitando acesso à câmera traseira…";
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: {
+          facingMode: { ideal: "environment" },
+          width: { ideal: 1280 },
+          height: { ideal: 720 },
+        },
+      });
+      if (session !== qrScannerSession || qrScannerModal.hidden) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+      qrScannerStream = stream;
+      qrScannerVideo.srcObject = stream;
+      await qrScannerVideo.play();
+      if (session !== qrScannerSession || qrScannerModal.hidden) return;
+      qrScannerStatus.textContent = "Câmera ativa. Centralize o QR Code dentro da imagem.";
+      void scanQrCameraFrame(session);
+    } catch (error) {
+      console.error("Terror Gran Vita: não foi possível abrir a câmera", error);
+      if (session !== qrScannerSession) return;
+      stopQrScanner();
+      const denied = error?.name === "NotAllowedError" || error?.name === "SecurityError";
+      qrScannerStatus.textContent = denied
+        ? "Permissão de câmera negada. Libere a câmera nas configurações do navegador e tente novamente."
+        : "Não foi possível abrir a câmera traseira. Feche outros aplicativos que a estejam usando e tente novamente.";
+    }
+  }
+
+  async function openQrScanner() {
+    if (!canScanCurrentQr()) {
+      showQrError(
+        "Leitor indisponível",
+        "O leitor funciona apenas durante uma fase ativa, antes de alguém vencer a morte."
+      );
+      return;
+    }
+    dismissOpenModals();
+    qrScannerStatus.textContent = "Preparando a câmera…";
+    openModal(qrScannerModal, qrScannerTitle);
+    await startQrScanner();
   }
 
   function showVideoStatus(message) {
@@ -1175,10 +1608,10 @@
     videoWrap.hidden = true;
     playVideoButton.hidden = true;
     phaseModal.setAttribute("aria-describedby", "phase-hint");
-    phaseKicker.textContent = riddle.label;
-    phaseTitle.textContent = "A primeira pista está solta";
+    phaseKicker.textContent = "Fase 1 · Charada inicial";
+    phaseTitle.textContent = "Charada da Fase 1";
     phaseLocation.textContent = `Local: ${riddle.location}`;
-    hintLabel.textContent = riddle.label;
+    hintLabel.textContent = "QR Code 01";
     phaseHint.textContent = riddle.text;
     hintCard.hidden = false;
     victoryCard.hidden = true;
@@ -1269,7 +1702,12 @@
       return await firebaseApi.runTransaction(db, async (transaction) => {
         const gameSnapshot = await transaction.get(refs.game);
         const gameState = normalizeGameState(gameSnapshot.data());
-        if (gameState.status !== "started") return { status: "not-started" };
+        if (gameState.status !== "started") {
+          return {
+            status: isFinaleGame(gameState) ? "game-over" : "not-started",
+            gameState,
+          };
+        }
 
         const playerReference = refs.player(currentPlayerId);
         const playerSnapshot = await transaction.get(playerReference);
@@ -1280,6 +1718,7 @@
         if (player.completed || player.stage >= LAST_STAGE) {
           return { status: "already-completed", player };
         }
+        if (player.eliminated) return { status: "eliminated", player };
 
         const expectedStage = player.stage + 1;
         if (nextStage !== expectedStage) {
@@ -1290,9 +1729,38 @@
         const update = {
           stage: nextStage,
           completed: nextStage === LAST_STAGE,
+          eliminated: false,
           updatedAt,
         };
         transaction.update(playerReference, update);
+        if (nextStage === LAST_STAGE) {
+          const countdownEndsAt = updatedAt + FINALE_DURATION_MS;
+          transaction.set(
+            refs.game,
+            {
+              status: "final-countdown",
+              winnerId: player.id,
+              winnerName: player.name,
+              winnerAt: updatedAt,
+              countdownEndsAt,
+              finishedAt: null,
+              updatedAt,
+            },
+            { merge: true }
+          );
+          return {
+            status: "won",
+            player: { ...player, ...update },
+            gameState: {
+              ...gameState,
+              status: "final-countdown",
+              winnerId: player.id,
+              winnerName: player.name,
+              winnerAt: updatedAt,
+              countdownEndsAt,
+            },
+          };
+        }
         return { status: "advanced", player: { ...player, ...update } };
       });
     } catch (error) {
@@ -1312,7 +1780,7 @@
   async function processScannedPhase(stage) {
     const result = await advancePlayerToStage(stage);
 
-    if (result.status === "advanced") {
+    if (result.status === "advanced" || result.status === "won") {
       clearQrParameter();
       clearTensionTimer();
       showLeaderboard({ focus: false });
@@ -1347,6 +1815,12 @@
       return false;
     }
 
+    if (result.status === "game-over" || result.status === "eliminated") {
+      clearQrParameter();
+      handleGameStateChange();
+      return false;
+    }
+
     if (result.status === "out-of-order") {
       clearQrParameter();
       clearTensionTimer();
@@ -1369,7 +1843,7 @@
       nameError.textContent = "A sala em nuvem ainda não está disponível. Aguarde a conexão.";
       return;
     }
-    if (readGameState().status !== "lobby") {
+    if (!isWaitingGame()) {
       showEntryClosed();
       return;
     }
@@ -1386,7 +1860,7 @@
       const result = await firebaseApi.runTransaction(db, async (transaction) => {
         const gameSnapshot = await transaction.get(refs.game);
         const gameState = normalizeGameState(gameSnapshot.data());
-        if (gameState.status !== "lobby") {
+        if (!isWaitingGame(gameState)) {
           return { status: "closed" };
         }
 
@@ -1413,6 +1887,7 @@
           nameKey: normalizedKey,
           stage: 0,
           completed: false,
+          eliminated: false,
           joinedAt: storedPlayer?.joinedAt || now,
           updatedAt: now,
         };
@@ -1460,7 +1935,7 @@
       showQrError("Sala em nuvem indisponível", "Não foi possível remover seu nome enquanto a conexão está indisponível.");
       return;
     }
-    if (readGameState().status !== "lobby") {
+    if (!isWaitingGame()) {
       handleGameStateChange();
       return;
     }
@@ -1473,7 +1948,7 @@
       const result = await firebaseApi.runTransaction(db, async (transaction) => {
         const gameSnapshot = await transaction.get(refs.game);
         const gameState = normalizeGameState(gameSnapshot.data());
-        if (gameState.status !== "lobby") {
+        if (!isWaitingGame(gameState)) {
           return { status: "locked" };
         }
 
@@ -1531,11 +2006,20 @@
       const result = await firebaseApi.runTransaction(db, async (transaction) => {
         const gameSnapshot = await transaction.get(refs.game);
         const gameState = normalizeGameState(gameSnapshot.data());
-        if (gameState.status === "started") return { status: "already-started", gameState };
+        if (!isWaitingGame(gameState)) return { status: "not-waiting", gameState };
 
         if (gameState.waitingPlayerCount <= 0) return { status: "empty" };
 
-        const started = { status: "started", startedAt: Date.now(), startedBy: ADMIN_NAME };
+        const started = {
+          status: "started",
+          startedAt: Date.now(),
+          startedBy: ADMIN_NAME,
+          winnerId: null,
+          winnerName: null,
+          winnerAt: null,
+          countdownEndsAt: null,
+          finishedAt: null,
+        };
         transaction.set(refs.game, { ...started, updatedAt: started.startedAt }, { merge: true });
         return { status: "started", started };
       });
@@ -1545,7 +2029,11 @@
         renderAdminPlayers();
         return;
       }
-      if (result.status === "started") tensionShownFor = String(result.started.startedAt);
+      if (result.status === "not-waiting") {
+        adminFeedback.textContent = "Esta sala já está fechada. Use o reset para abrir um novo pesadelo.";
+        return;
+      }
+      if (result.status === "started") tensionShownFor = null;
       showAdmin({ focus: false });
     } catch (error) {
       reportCloudError(error);
@@ -1553,14 +2041,142 @@
     }
   }
 
-  async function updateQrStatus(phase, status) {
+  async function resetSurvival() {
+    if (!isAdminAuthenticated()) {
+      showAdminLogin();
+      return;
+    }
+    if (!cloudReady || cloudFailed) {
+      adminFeedback.textContent = "A conexão com a sala em nuvem não está disponível.";
+      return;
+    }
+    if (
+      !window.confirm(
+        "Reiniciar o pesadelo? Todos os jogadores e seus progressos serão removidos. A checklist de QR Codes será preservada."
+      )
+    ) {
+      return;
+    }
+
+    resetInProgress = true;
+    resetSurvivalButton.disabled = true;
+    adminFeedback.textContent = "Apagando sobreviventes e reabrindo a sala…";
+    try {
+      const resetToken = createId();
+      const lock = await firebaseApi.runTransaction(db, async (transaction) => {
+        const gameSnapshot = await transaction.get(refs.game);
+        const gameState = normalizeGameState(gameSnapshot.data());
+        if (gameState.status === "resetting") return { status: "busy" };
+        const now = Date.now();
+        transaction.set(
+          refs.game,
+          {
+            status: "resetting",
+            resetToken,
+            resetStartedAt: now,
+            resetBy: ADMIN_NAME,
+            updatedAt: now,
+          },
+          { merge: true }
+        );
+        return { status: "locked" };
+      });
+
+      if (lock.status === "busy") {
+        adminFeedback.textContent = "Outro reset está em andamento. Aguarde a sala ser reaberta.";
+        return;
+      }
+
+      const [playersSnapshot, namesSnapshot] = await Promise.all([
+        firebaseApi.getDocs(refs.players),
+        firebaseApi.getDocs(refs.names),
+      ]);
+      const documentsToDelete = [
+        ...playersSnapshot.docs.map((snapshot) => snapshot.ref),
+        ...namesSnapshot.docs.map((snapshot) => snapshot.ref),
+      ];
+      const BATCH_SIZE = 450;
+      for (let index = 0; index < documentsToDelete.length; index += BATCH_SIZE) {
+        const batch = firebaseApi.writeBatch(db);
+        documentsToDelete.slice(index, index + BATCH_SIZE).forEach((reference) => batch.delete(reference));
+        await batch.commit();
+      }
+
+      const result = await firebaseApi.runTransaction(db, async (transaction) => {
+        const gameSnapshot = await transaction.get(refs.game);
+        const gameData = gameSnapshot.data() || {};
+        if (gameData.status !== "resetting" || gameData.resetToken !== resetToken) {
+          return { status: "superseded" };
+        }
+        const now = Date.now();
+        transaction.set(
+          refs.game,
+          {
+            status: "waiting",
+            startedAt: null,
+            startedBy: null,
+            waitingPlayerCount: 0,
+            winnerId: null,
+            winnerName: null,
+            winnerAt: null,
+            countdownEndsAt: null,
+            finishedAt: null,
+            resetAt: now,
+            resetBy: ADMIN_NAME,
+            resetToken: null,
+            updatedAt: now,
+          },
+          { merge: true }
+        );
+        return { status: "reset", playersRemoved: playersSnapshot.size };
+      });
+
+      if (result.status === "superseded") {
+        adminFeedback.textContent = "O reset foi substituído por outra operação. Atualize o painel para conferir a sala.";
+        return;
+      }
+
+      pendingPlayer = null;
+      clearCurrentPlayer();
+      tensionShownFor = null;
+      winnerExperienceShownFor = null;
+      clearTensionTimer();
+      clearFinaleTimer();
+      dismissOpenModals();
+      const successMessage = `${result.playersRemoved} ${
+        result.playersRemoved === 1 ? "jogador removido" : "jogadores removidos"
+      }. A sala foi reaberta e está aguardando sobreviventes.`;
+      renderDataViews();
+      showAdmin({ focus: false });
+      adminFeedback.textContent = successMessage;
+    } catch (error) {
+      reportCloudError(error);
+      adminFeedback.textContent = "Não foi possível resetar a sala. Nenhuma confirmação de reset foi registrada.";
+    } finally {
+      resetInProgress = false;
+      if (isAdminAuthenticated() && adminRequested) {
+        resetSurvivalButton.disabled =
+          !cloudReady || cloudFailed || readGameState().status === "resetting";
+      }
+    }
+  }
+
+  async function updateQrStatus(phase, status, select = null) {
     if (!isAdminAuthenticated() || !cloudReady || cloudFailed) return;
     if (!QR_STATUS_OPTIONS.some(([key]) => key === status)) return;
+    if (select) select.disabled = true;
     try {
-      await firebaseApi.updateDoc(refs.checklist, { [String(phase)]: status });
+      await firebaseApi.setDoc(
+        refs.checklist,
+        { [String(phase)]: status, updatedAt: Date.now(), updatedBy: ADMIN_NAME },
+        { merge: true }
+      );
+      adminFeedback.textContent = `Status do QR ${String(phase).padStart(2, "0")} salvo na nuvem.`;
     } catch (error) {
       reportCloudError(error);
       adminFeedback.textContent = "Não foi possível salvar o status do QR Code na nuvem.";
+    } finally {
+      if (select) select.disabled = false;
     }
   }
 
@@ -1610,9 +2226,11 @@
 
   function handleMissingPlayer() {
     if (adminRequested) return;
+    pendingPlayer = null;
+    clearCurrentPlayer();
     dismissOpenModals();
-    if (readGameState().status === "started") showEntryClosed({ focus: false });
-    else showWelcome();
+    if (isWaitingGame()) showWelcome();
+    else showEntryClosed({ focus: false });
   }
 
   function handleGameStateChange() {
@@ -1623,8 +2241,10 @@
     }
 
     const gameState = readGameState();
-    if (gameState.status === "lobby") {
+    if (isWaitingGame(gameState)) {
       tensionShownFor = null;
+      winnerExperienceShownFor = null;
+      clearFinaleTimer();
       riddleAvailable = false;
       if (getActivePlayer()) showLobby({ focus: false });
       else showWelcome();
@@ -1637,6 +2257,19 @@
       showEntryClosed({ focus: false });
       return;
     }
+
+    if (gameState.status === "resetting") {
+      dismissOpenModals();
+      showEntryClosed({ focus: false });
+      return;
+    }
+
+    if (isFinaleGame(gameState)) {
+      if (isWinner(player, gameState)) showWinnerOutcome(gameState);
+      else showFinaleScreen(gameState);
+      return;
+    }
+
     startTensionSequence(gameState);
   }
 
@@ -1654,10 +2287,12 @@
 
     if (scannedQr.type === "invalid") {
       clearQrParameter();
-      if (gameState.status === "started" && !player) showEntryClosed({ focus: false });
-      else if (gameState.status === "lobby" && player) showLobby({ focus: false });
-      else if (gameState.status === "started" && player) showLeaderboard({ focus: false });
-      else showWelcome();
+      if (isWaitingGame(gameState)) {
+        if (player) showLobby({ focus: false });
+        else showWelcome();
+      } else {
+        handleGameStateChange();
+      }
       showQrError(
         "QR Code inválido",
         "Este link não corresponde a uma fase válida. Use um QR Code de fase 1 até 12."
@@ -1673,7 +2308,8 @@
         showEntryClosed();
       } else {
         clearQrParameter();
-        showWelcome();
+        if (isWaitingGame(gameState)) showWelcome();
+        else handleGameStateChange();
         showQrError(
           "A Sobrevivência ainda não começou",
           "Cadastre-se e aguarde o Mestre iniciar a sala antes de procurar QR Codes."
@@ -1682,14 +2318,7 @@
       return;
     }
 
-    if (gameState.status === "started") {
-      if (player) startTensionSequence(gameState);
-      else showEntryClosed();
-      return;
-    }
-
-    if (player) showLobby();
-    else showWelcome();
+    handleGameStateChange();
   }
 
   playerForm.addEventListener("submit", async (event) => {
@@ -1739,7 +2368,14 @@
 
   leaveLobbyButton.addEventListener("click", () => void leaveLobby());
   startSurvivalButton.addEventListener("click", () => void startSurvival());
+  resetSurvivalButton.addEventListener("click", () => void resetSurvival());
   closePhaseModalButton.addEventListener("click", closePhaseModal);
+  openQrScannerButton.addEventListener("click", () => void openQrScanner());
+  openQrScannerFromPhaseButton.addEventListener("click", () => void openQrScanner());
+  openQrScannerFromRiddleButton.addEventListener("click", () => void openQrScanner());
+  closeQrScannerButton.addEventListener("click", closeQrScanner);
+  closeQrScannerSecondaryButton.addEventListener("click", closeQrScanner);
+  retryQrScannerButton.addEventListener("click", () => void startQrScanner());
   closeErrorModalButton.addEventListener("click", closeErrorModal);
   closeChatModalButton.addEventListener("click", closeChatModal);
   closeRulesModalButton.addEventListener("click", closeRulesModal);
@@ -1773,10 +2409,16 @@
     );
   });
 
+  window.addEventListener("pagehide", stopQrScanner);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden && !qrScannerModal.hidden) closeQrScanner({ restoreFocus: false });
+  });
+
   document.addEventListener("keydown", (event) => {
     const openModal = modalList().find((modal) => !modal.hidden) ?? null;
     if (event.key === "Escape") {
       if (openModal === phaseModal) closePhaseModal();
+      else if (openModal === qrScannerModal) closeQrScanner();
       else if (openModal === qrErrorModal) closeErrorModal();
       else if (openModal === chatModal) closeChatModal();
       else if (openModal === rulesModal) closeRulesModal();
@@ -1813,7 +2455,7 @@
       const nextStage = Number(stage);
       if (!Number.isInteger(nextStage)) return false;
       const result = await advancePlayerToStage(nextStage);
-      return result.status === "advanced";
+      return result.status === "advanced" || result.status === "won";
     },
     refresh: renderDataViews,
     getCurrentStage: () => getActivePlayer()?.stage ?? null,
