@@ -491,11 +491,6 @@ button.modal-close:hover {
   padding: 0.75rem 1rem;
 }
 
-.sound-button {
-  width: 100%;
-  margin-top: 0.85rem;
-}
-
 /* Leitor de QR: contraste forte para uso sob pouca luz e enquadramento estável da câmera. */
 .scan-qr-button {
   width: 100%;
@@ -665,6 +660,18 @@ button.modal-close:hover {
   letter-spacing: -0.075em;
   line-height: 0.82;
   text-shadow: 0 0 1.5rem rgba(255, 102, 91, 0.64);
+}
+
+.victory-impact-copy {
+  position: relative;
+  z-index: 1;
+  max-width: 24ch;
+  margin: 0 auto;
+  color: #fff4ef;
+  font-size: clamp(1.15rem, 4vw, 1.7rem);
+  font-weight: 800;
+  line-height: 1.38;
+  text-align: center;
 }
 
 .phase-modal--victory .victory-card {
@@ -1412,20 +1419,19 @@ button.floating-action.scan-qr-button:hover:not(:disabled) {
   background: linear-gradient(135deg, #ff8076, #ce3038);
 }
 
-.riddle-location {
-  margin: -0.75rem 0 1.25rem;
-  color: var(--accent-strong);
-  font-size: 1rem;
-  font-weight: 750;
-  line-height: 1.4;
-}
-
 .riddle-text {
   margin: 0;
   color: var(--text);
   font-size: clamp(1.05rem, 2vw, 1.25rem);
   line-height: 1.62;
   white-space: pre-line;
+}
+
+.chat-purpose {
+  margin: -0.7rem 0 1.2rem;
+  color: var(--muted);
+  font-size: 0.98rem;
+  line-height: 1.45;
 }
 
 .modal-panel--utility { width: min(100%, 48rem); }
@@ -1497,4 +1503,355 @@ button.floating-action.scan-qr-button:hover:not(:disabled) {
   }
 
   button.floating-action { min-height: 2.7rem; }
+}
+
+/* Fluxo obrigatório de abertura: regras legíveis, sem parecer um modal secundário. */
+.rules-intro-modal {
+  z-index: 24;
+  padding: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+}
+
+.rules-intro-modal .modal-backdrop {
+  background: rgba(3, 3, 5, 0.94);
+  backdrop-filter: blur(0.85rem);
+}
+
+.rules-intro-panel {
+  width: min(100%, 48rem);
+  max-height: calc(100svh - 2rem);
+  border-color: rgba(255, 102, 91, 0.7);
+  background:
+    radial-gradient(circle at 50% 0%, rgba(235, 77, 67, 0.22), transparent 24rem),
+    linear-gradient(145deg, rgba(31, 10, 13, 0.98), rgba(12, 12, 16, 0.99));
+  box-shadow: 0 0 0 1px rgba(255, 102, 91, 0.12), 0 2rem 6rem rgba(0, 0, 0, 0.76);
+}
+
+.rules-intro-panel h2 {
+  max-width: 13ch;
+  color: #fff4ef;
+}
+
+.rules-intro-panel .rules-list {
+  gap: 0.7rem;
+}
+
+.rules-intro-panel .rules-list li {
+  border-color: rgba(255, 102, 91, 0.86);
+  font-size: clamp(1rem, 2.8vw, 1.12rem);
+}
+
+.rules-intro-panel button:not(.modal-close) {
+  width: 100%;
+  margin-top: 1.25rem;
+}
+
+
+/* Aviso competitivo de cinco segundos, usado como uma tela própria. */
+.game-modal.survival-warning {
+  z-index: 30;
+  padding: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+}
+
+.game-modal.survival-warning .modal-backdrop {
+  background: rgba(12, 0, 2, 0.95);
+  backdrop-filter: blur(0.95rem);
+}
+
+.game-modal.survival-warning .modal-panel {
+  width: min(100%, 45rem);
+  max-height: calc(100svh - 2rem);
+  border: 2px solid #ff665b;
+  background:
+    radial-gradient(circle at 50% 30%, rgba(235, 77, 67, 0.43), transparent 22rem),
+    linear-gradient(145deg, #350608, #100305);
+  box-shadow: 0 0 0 0.35rem rgba(235, 77, 67, 0.12), 0 0 4.5rem rgba(235, 77, 67, 0.42), 0 2rem 6rem rgba(0, 0, 0, 0.82);
+  text-align: center;
+}
+
+.game-modal.survival-warning .modal-panel h2 {
+  max-width: 10ch;
+  margin-right: auto;
+  margin-left: auto;
+  color: #fff4ef;
+  font-size: clamp(2.6rem, 11vw, 6rem);
+  text-shadow: 0 0 1.35rem rgba(255, 102, 91, 0.72);
+}
+
+.game-modal.survival-warning .modal-panel p:not(.eyebrow) {
+  margin: 0;
+  color: #fff4ef;
+  font-size: clamp(1.14rem, 3.8vw, 1.55rem);
+  font-weight: 850;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+/* O impacto do QR ocupa o visor inteiro; o JS só precisa alternar esta classe. */
+#phase-modal.phase-modal--impact {
+  z-index: 40;
+  display: block;
+  min-height: 100svh;
+  padding: 0;
+  background: #000;
+}
+
+#phase-modal.phase-modal--impact .modal-backdrop {
+  display: none;
+}
+
+#phase-modal.phase-modal--impact .modal-panel {
+  position: absolute;
+  inset: 0;
+  width: 100vw;
+  max-width: none;
+  min-height: 100svh;
+  height: 100svh;
+  max-height: none;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  background: #000;
+  box-shadow: none;
+  padding: 0;
+}
+
+#phase-modal.phase-modal--impact .modal-panel > :not(.video-wrap) {
+  display: none !important;
+}
+
+#phase-modal.phase-modal--impact .video-wrap {
+  width: 100vw;
+  min-height: 100svh;
+  height: 100svh;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  background: #000;
+}
+
+#phase-modal.phase-modal--impact #phase-video {
+  width: 100vw;
+  min-height: 100svh;
+  height: 100svh;
+  max-height: none;
+  aspect-ratio: auto;
+  background: #000;
+  object-fit: cover;
+}
+
+#phase-modal.phase-modal--impact .video-status,
+#phase-modal.phase-modal--impact #phase-video::-webkit-media-controls {
+  display: none !important;
+}
+
+#phase-modal.phase-modal--impact:fullscreen,
+#phase-modal.phase-modal--impact:-webkit-full-screen {
+  width: 100vw;
+  min-height: 100vh;
+  height: 100vh;
+}
+
+#phase-modal.phase-modal--impact:fullscreen .modal-panel,
+#phase-modal.phase-modal--impact:-webkit-full-screen .modal-panel,
+#phase-modal.phase-modal--impact:fullscreen .video-wrap,
+#phase-modal.phase-modal--impact:-webkit-full-screen .video-wrap,
+#phase-modal.phase-modal--impact:fullscreen #phase-video,
+#phase-modal.phase-modal--impact:-webkit-full-screen #phase-video {
+  min-height: 100vh;
+  height: 100vh;
+}
+
+/* A segunda etapa da vitória precisa caber também em aparelhos baixos. */
+.phase-modal--victory-reveal .modal-panel {
+  max-height: calc(100svh - 2rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.phase-modal--victory-reveal .victory-card {
+  animation: victory-reveal 480ms ease-out both;
+}
+
+.victory-card .victory-arthur-callout {
+  display: grid;
+  min-height: 4.25rem;
+  place-items: center;
+  margin: 1.2rem 0 !important;
+  border: 2px solid #ff8076;
+  border-radius: 0.55rem;
+  background: linear-gradient(135deg, #bd2029, #4b080d);
+  box-shadow: 0 0 0 0.26rem rgba(255, 102, 91, 0.16), 0 0 2.2rem rgba(235, 77, 67, 0.62);
+  color: #fff !important;
+  font-size: clamp(1.28rem, 5.4vw, 2.25rem) !important;
+  font-weight: 950;
+  letter-spacing: 0.075em;
+  line-height: 1.08 !important;
+  overflow-wrap: anywhere;
+  padding: 0.8rem 1rem;
+  text-align: center;
+  text-shadow: 0 0 0.8rem rgba(0, 0, 0, 0.62);
+  text-transform: uppercase;
+  animation: arthur-callout 1.05s ease-in-out infinite;
+}
+
+@keyframes victory-reveal {
+  from { opacity: 0; transform: translateY(0.8rem); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes arthur-callout {
+  50% {
+    border-color: #fff4ef;
+    box-shadow: 0 0 0 0.44rem rgba(255, 102, 91, 0), 0 0 2.8rem rgba(235, 77, 67, 0.95);
+    transform: scale(1.018);
+  }
+}
+
+/* Contadores separados para não confundir jogadores com respostas do Mestre. */
+.chat-badge-stack {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  flex: 0 0 auto;
+}
+
+.chat-notification.chat-badge--player:not([hidden]),
+.mini-badge.chat-badge--player:not([hidden]) {
+  border-color: #d9efff;
+  background: #237ed8;
+  box-shadow: 0 0 0 0.2rem rgba(35, 126, 216, 0.18), 0 0 1.1rem rgba(56, 156, 255, 0.76);
+  color: #fff;
+  animation-name: chat-alert-player;
+}
+
+.chat-notification.chat-badge--admin:not([hidden]),
+.mini-badge.chat-badge--admin:not([hidden]) {
+  border-color: #ffe1dc;
+  background: #970d16;
+  box-shadow: 0 0 0 0.2rem rgba(151, 13, 22, 0.22), 0 0 1.1rem rgba(202, 25, 37, 0.82);
+  color: #fff;
+  animation-name: chat-alert-admin;
+}
+
+button.floating-action.floating-action--unread-player,
+#chat-toggle:has(.chat-badge--player:not([hidden])) {
+  border-color: #82c5ff;
+  background: linear-gradient(135deg, rgba(22, 91, 161, 0.98), rgba(8, 42, 81, 0.96));
+  box-shadow: 0 0 0 0.16rem rgba(56, 156, 255, 0.18), 0 0.9rem 2rem rgba(35, 126, 216, 0.34);
+}
+
+button.floating-action.floating-action--unread-admin,
+#chat-toggle:has(.chat-badge--admin:not([hidden])) {
+  border-color: #ff857a;
+  background: linear-gradient(135deg, rgba(124, 22, 27, 0.98), rgba(46, 10, 13, 0.96));
+  box-shadow: 0 0 0 0.16rem rgba(255, 61, 53, 0.18), 0 0.9rem 2rem rgba(235, 77, 67, 0.32);
+}
+
+@keyframes chat-alert-player {
+  50% {
+    box-shadow: 0 0 0 0.42rem rgba(56, 156, 255, 0), 0 0 1.55rem rgba(56, 156, 255, 0.94);
+    transform: scale(1.06);
+  }
+}
+
+@keyframes chat-alert-admin {
+  50% {
+    box-shadow: 0 0 0 0.42rem rgba(202, 25, 37, 0), 0 0 1.55rem rgba(202, 25, 37, 0.96);
+    transform: scale(1.06);
+  }
+}
+
+/* Nas telas estreitas, o painel de ferramentas não vaza nem cobre a última ação. */
+.floating-actions {
+  max-width: calc(100vw - max(1.5rem, env(safe-area-inset-left) + env(safe-area-inset-right)));
+}
+
+button.floating-action {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-align: center;
+  white-space: normal;
+}
+
+@supports selector(.app-shell:has(~ #floating-actions:not([hidden]))) {
+  @media (max-width: 38rem) {
+    .app-shell:has(~ #floating-actions:not([hidden])) {
+      padding-bottom: max(14.5rem, calc(2rem + env(safe-area-inset-bottom)));
+    }
+  }
+}
+
+@media (max-width: 38rem) {
+  .rules-intro-modal {
+    align-items: center;
+    padding: max(0.75rem, env(safe-area-inset-top)) max(0.75rem, env(safe-area-inset-right)) max(0.75rem, env(safe-area-inset-bottom)) max(0.75rem, env(safe-area-inset-left));
+  }
+
+  .rules-intro-panel {
+    width: 100%;
+    max-height: calc(100svh - 1.5rem);
+    border: 1px solid rgba(255, 102, 91, 0.7);
+    border-radius: 0.8rem;
+    padding: 1.25rem 1rem max(1.25rem, env(safe-area-inset-bottom));
+  }
+
+  .rules-intro-panel .rules-list {
+    max-height: min(46svh, 22rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .game-modal.survival-warning {
+    align-items: center;
+    padding: max(0.75rem, env(safe-area-inset-top)) max(0.75rem, env(safe-area-inset-right)) max(0.75rem, env(safe-area-inset-bottom)) max(0.75rem, env(safe-area-inset-left));
+  }
+
+  .game-modal.survival-warning .modal-panel {
+    width: 100%;
+    max-height: calc(100svh - 1.5rem);
+    border: 2px solid #ff665b;
+    border-radius: 0.8rem;
+    padding: 1.25rem 1rem max(1.25rem, env(safe-area-inset-bottom));
+  }
+
+  #phase-modal.phase-modal--impact,
+  #phase-modal.phase-modal--impact .modal-panel,
+  #phase-modal.phase-modal--impact .video-wrap,
+  #phase-modal.phase-modal--impact #phase-video {
+    min-height: 100svh;
+    height: 100svh;
+  }
+
+  .phase-modal--victory-reveal {
+    align-items: center;
+    padding: max(0.75rem, env(safe-area-inset-top)) max(0.75rem, env(safe-area-inset-right)) max(0.75rem, env(safe-area-inset-bottom)) max(0.75rem, env(safe-area-inset-left));
+  }
+
+  .phase-modal--victory-reveal .modal-panel {
+    width: 100%;
+    max-height: calc(100svh - 1.5rem);
+    border: 1px solid rgba(255, 132, 119, 0.86);
+    border-radius: 0.8rem;
+    padding: 1.35rem 1rem max(1.35rem, env(safe-area-inset-bottom));
+  }
+
+  .victory-card .victory-arthur-callout {
+    min-height: 3.85rem;
+    margin: 1rem 0 !important;
+    letter-spacing: 0.05em;
+  }
+
+  .floating-actions {
+    right: max(0.75rem, env(safe-area-inset-right));
+    bottom: max(0.75rem, env(safe-area-inset-bottom));
+    gap: 0.45rem;
+    max-width: calc(100vw - max(1.5rem, env(safe-area-inset-left) + env(safe-area-inset-right)));
+  }
+
+  button.floating-action {
+    min-height: 2.75rem;
+    font-size: 0.9rem;
+    padding: 0.55rem 0.8rem;
+  }
 }

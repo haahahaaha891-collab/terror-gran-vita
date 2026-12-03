@@ -5,6 +5,7 @@
   const ADMIN_AUTH_KEY = "terror-gran-vita:admin-auth:v1";
   const ADMIN_LAST_SEEN_KEY = "terror-gran-vita:admin-last-seen-chat:v1";
   const PLAYER_LAST_SEEN_KEY = "terror-gran-vita:player-last-seen-chat:v1";
+  const START_RULES_ACKNOWLEDGEMENT_KEY = "terror-gran-vita:start-rules-acknowledgement:v1";
   const FIREBASE_VERSION = "10.14.1";
   const firebaseConfig = {
     apiKey: "AIzaSyCOJ_Fsy70b8RuHfag58AgZKfYCPWJ5GF0",
@@ -20,13 +21,15 @@
   const MAX_CHAT_LENGTH = 320;
   const MAX_CHAT_MESSAGES = 100;
   const LAST_STAGE = 12;
+  const START_WARNING_DURATION_MS = 5 * 1000;
+  const VIDEO_IMPACT_DURATION_MS = 3 * 1000;
   const FINALE_DURATION_MS = 90 * 1000;
+  const VICTORY_IMPACT_DURATION_MS = 5 * 1000;
 
   // O briefing traz um prólogo e 12 QR Codes para 12 URLs. O Portão é tratado
   // como abertura não numerada; QR 01 até QR 12 permanecem no roteiro oficial.
   const PROLOGUE_RIDDLE = Object.freeze({
     label: "Charada inicial",
-    location: "Portão dentro da quadra",
     text:
       "Há um limite entre o jogo e a quadra, mas não é nenhuma linha pintada no chão. Procurem a passagem que se abre e se fecha para proteger esse espaço. O primeiro segredo espera perto do portão que faz parte desse lugar.",
   });
@@ -35,84 +38,72 @@
     {
       phase: 1,
       label: "QR Code 01",
-      location: "Mercadinho do prédio (produtos)",
       text:
         "Entre tantas escolhas que ajudam no dia a dia, existe um pequeno comércio onde sempre encontramos algo de que precisamos. Não procure no caixa: observe com atenção os produtos nas prateleiras. Um deles guarda o próximo passo.",
     },
     {
       phase: 2,
       label: "QR Code 02",
-      location: "Escorregador coberto (parte interna superior)",
       text:
         "No parquinho existe um caminho de descida que não fica totalmente exposto ao céu. A diversão passa por dentro dele, mas desta vez não olhe para onde todos costumam olhar. O próximo segredo está na parte superior desse caminho.",
     },
     {
       phase: 3,
       label: "QR Code 03",
-      location: "Fundo do prédio (entre as plantas, galho ou tronco)",
       text:
         "Quando todos seguem para a frente, talvez o segredo esteja na direção contrária. No fundo do prédio, entre folhas e diferentes tons de verde, procure com atenção. Um galho ou tronco pode guardar a próxima pista.",
     },
     {
       phase: 4,
       label: "QR Code 04",
-      location: "Garagem / Armário de depósito",
       text:
         "A garagem que faz parte das nossas partidas de esconde-esconde será o cenário desta etapa. Por ali existem armários, mas nem todos guardam as mesmas coisas. Procure aquele que tem uma função especial de armazenamento. Será que você consegue descobrir qual é?",
     },
     {
       phase: 5,
       label: "QR Code 05",
-      location: "Andar 17 (elevador de serviço)",
       text:
         "Resolva a conta e descubra onde a próxima pista espera:\n40 - 23 = ?\nDepois de encontrar o resultado, procure o respectivo andar de serviço.",
     },
     {
       phase: 6,
       label: "QR Code 06",
-      location: "Rampa da piscina",
       text:
         "Subir ou descer, o caminho muda de inclinação. Existem passagens assim espalhadas por aqui, mas uma delas guarda o próximo segredo. Observe as rampas e descubra onde a pista está escondida.",
     },
     {
       phase: 7,
       label: "QR Code 07",
-      location: "Árvore de Natal",
       text:
         "Quando chega a época de enfeitar o prédio, duas grandes árvores aparecem para representar a mesma celebração. As duas parecem guardar o mesmo espírito, mas o próximo sinal está próximo de apenas uma delas. Observe com atenção.",
     },
     {
       phase: 8,
       label: "QR Code 08",
-      location: "Sauna",
       text:
         "Para descobrir o próximo local, primeiro você precisará organizar as letras abaixo.\nA N A U S\nDesembaralhe as letras e descubra qual palavra elas formam. A resposta revelará o destino da próxima etapa.",
     },
     {
       phase: 9,
       label: "QR Code 09",
-      location: "Vegetação próxima à portaria",
       text:
         "Existe um lugar no prédio que acompanha quem chega e quem vai embora. Ali, muitas pessoas passam todos os dias, mas nem todas percebem o que existe ao redor. Onde o concreto encontra o verde, talvez esteja escondida a próxima pista.",
     },
     {
       phase: 10,
       label: "QR Code 10",
-      location: "Gaiola, andar T",
       text:
         "Uma única letra identifica o andar onde você precisa procurar. Nesse lugar existe um espaço conhecido por um nome que lembra proteção, grades e limites. Chegando ao andar correto, procure pela conhecida gaiola.",
     },
     {
       phase: 11,
       label: "QR Code 11",
-      location: "Parte externa da brinquedoteca",
       text:
         "Existe um espaço no prédio feito especialmente para brincadeiras, diversão e imaginação. Mas atenção: desta vez, não procure dentro dele. O próximo segredo está do lado de fora do lugar onde as brincadeiras acontecem.",
     },
     {
       phase: 12,
       label: "QR Code 12 · Final",
-      location: "Enfeite de Natal com luzes",
       text:
         "Não sou uma estrela, mas brilho. Não sou uma constelação, mas apareço em conjunto. Não ilumino para guiar os passos, pois minha função é vestir o ambiente de beleza. Entre tantos pontos luminosos e enfeites espalhados, procure aquele em que a luz também faz parte da decoração. O último segredo está próximo de um desses brilhos.",
     },
@@ -148,6 +139,14 @@
   let tensionTimer = null;
   let tensionShownFor = null;
   let winnerExperienceShownFor = null;
+  let phaseImpactTimer = null;
+  let phaseImpactToken = null;
+  let phaseImpactRelease = null;
+  let phaseImpactLocked = false;
+  let phaseImpactFullscreenRequested = false;
+  let victoryRevealTimer = null;
+  let victoryRevealToken = null;
+  let victoryImpactLocked = false;
   let finaleTimer = null;
   let finaleTimerDeadline = null;
   let finaleFinalizationRequested = false;
@@ -246,7 +245,9 @@
   const adminChatForm = document.querySelector("#admin-chat-form");
   const adminChatInput = document.querySelector("#admin-chat-input");
   const adminChatError = document.querySelector("#admin-chat-error");
-  const adminChatBadge = document.querySelector("#admin-chat-badge");
+  const adminChatBadges = document.querySelector("#admin-chat-badges");
+  const adminPlayerChatBadge = document.querySelector("#admin-player-chat-badge");
+  const adminMasterChatBadge = document.querySelector("#admin-master-chat-badge");
   const markChatReadButton = document.querySelector("#mark-chat-read");
 
   const floatingActions = document.querySelector("#floating-actions");
@@ -254,22 +255,30 @@
   const chatToggle = document.querySelector("#chat-toggle");
   const rulesToggle = document.querySelector("#rules-toggle");
   const riddleToggle = document.querySelector("#riddle-toggle");
-  const playerChatBadge = document.querySelector("#player-chat-badge");
+  const playerChatBadges = document.querySelector("#player-chat-badges");
+  const playerChatPlayerBadge = document.querySelector("#player-chat-player-badge");
+  const playerChatAdminBadge = document.querySelector("#player-chat-admin-badge");
+
+  const startRulesModal = document.querySelector("#start-rules-modal");
+  const startRulesTitle = document.querySelector("#start-rules-title");
+  const confirmStartRulesButton = document.querySelector("#confirm-start-rules");
+  const survivalWarningModal = document.querySelector("#survival-warning-modal");
+  const survivalWarningTitle = document.querySelector("#survival-warning-title");
 
   const phaseModal = document.querySelector("#phase-modal");
   const closePhaseModalButton = document.querySelector("#close-phase-modal");
   const phaseKicker = document.querySelector("#phase-kicker");
   const phaseTitle = document.querySelector("#phase-title");
-  const phaseLocation = document.querySelector("#phase-location");
+  const victoryImpactCopy = document.querySelector("#victory-impact-copy");
   const videoWrap = document.querySelector("#video-wrap");
   const phaseVideo = document.querySelector("#phase-video");
   const videoStatus = document.querySelector("#video-status");
-  const playVideoButton = document.querySelector("#play-video");
   const openQrScannerFromPhaseButton = document.querySelector("#open-qr-scanner-from-phase");
   const hintCard = document.querySelector("#hint-card");
   const hintLabel = document.querySelector("#hint-label");
   const phaseHint = document.querySelector("#phase-hint");
   const victoryCard = document.querySelector("#victory-card");
+  const victoryArthurCallout = document.querySelector("#victory-arthur-callout");
   const victoryMessage = document.querySelector("#victory-message");
   const victoryCountdownNote = document.querySelector("#victory-countdown-note");
 
@@ -304,7 +313,6 @@
   const closeRiddleModalButton = document.querySelector("#close-riddle-modal");
   const riddleKicker = document.querySelector("#riddle-kicker");
   const riddleTitle = document.querySelector("#riddle-title");
-  const riddleLocation = document.querySelector("#riddle-location");
   const riddleText = document.querySelector("#riddle-text");
   const openQrScannerFromRiddleButton = document.querySelector("#open-qr-scanner-from-riddle");
 
@@ -714,6 +722,48 @@
     }
   }
 
+  function startRulesToken(gameState = readGameState(), player = getActivePlayer()) {
+    if (!player || !gameState.startedAt) return null;
+    return `${player.id}:${gameState.startedAt}`;
+  }
+
+  function readStartRulesAcknowledgement(gameState = readGameState(), player = getActivePlayer()) {
+    const token = startRulesToken(gameState, player);
+    if (!token) return null;
+    try {
+      const stored = JSON.parse(sessionStorage.getItem(START_RULES_ACKNOWLEDGEMENT_KEY) || "null");
+      const confirmedAt = Number(stored?.confirmedAt);
+      return stored?.token === token && Number.isFinite(confirmedAt) && confirmedAt > 0
+        ? { token, confirmedAt }
+        : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function saveStartRulesAcknowledgement(gameState = readGameState(), player = getActivePlayer()) {
+    const token = startRulesToken(gameState, player);
+    if (!token) return null;
+    const acknowledgement = { token, confirmedAt: Date.now() };
+    try {
+      sessionStorage.setItem(START_RULES_ACKNOWLEDGEMENT_KEY, JSON.stringify(acknowledgement));
+    } catch {
+      // A sequência continua nesta aba mesmo se o armazenamento estiver indisponível.
+    }
+    return acknowledgement;
+  }
+
+  function remainingStartWarning(gameState = readGameState(), player = getActivePlayer()) {
+    const acknowledgement = readStartRulesAcknowledgement(gameState, player);
+    if (!acknowledgement) return null;
+    return Math.max(0, acknowledgement.confirmedAt + START_WARNING_DURATION_MS - Date.now());
+  }
+
+  function isStartFlowPending(gameState = readGameState(), player = getActivePlayer()) {
+    if (gameState.status !== "started" || !player || player.stage > 0 || player.completed) return false;
+    return remainingStartWarning(gameState, player) === null || remainingStartWarning(gameState, player) > 0;
+  }
+
   function getActivePlayer(entries = readLeaderboard()) {
     return entries.find((entry) => entry.id === currentPlayerId) ?? null;
   }
@@ -1015,29 +1065,57 @@
     return readChat().filter((message) => message.role === role && message.createdAt > lastSeen).length;
   }
 
+  function badgeLabel(count, role) {
+    const source = role === "admin" ? "do Mestre" : "de jogador";
+    return count === 1 ? `1 mensagem nova ${source}` : `${count} mensagens novas ${source}`;
+  }
+
+  function renderChatBadges(stack, playerBadge, adminBadge, playerUnread, adminUnread) {
+    const totalUnread = playerUnread + adminUnread;
+    stack.hidden = totalUnread === 0;
+
+    playerBadge.hidden = playerUnread === 0;
+    playerBadge.textContent = playerUnread > 9 ? "9+" : String(playerUnread);
+    playerBadge.setAttribute("aria-label", badgeLabel(playerUnread, "player"));
+
+    adminBadge.hidden = adminUnread === 0;
+    adminBadge.textContent = adminUnread > 9 ? "9+" : String(adminUnread);
+    adminBadge.setAttribute("aria-label", badgeLabel(adminUnread, "admin"));
+  }
+
+  function updatePlayerChatToggle(playerUnread, adminUnread) {
+    const totalUnread = playerUnread + adminUnread;
+    renderChatBadges(
+      playerChatBadges,
+      playerChatPlayerBadge,
+      playerChatAdminBadge,
+      playerUnread,
+      adminUnread
+    );
+    chatToggle.classList.toggle("floating-action--unread", totalUnread > 0);
+    chatToggle.classList.toggle("floating-action--unread-player", playerUnread > 0);
+    chatToggle.classList.toggle("floating-action--unread-admin", adminUnread > 0);
+
+    const labels = [];
+    if (playerUnread) labels.push(badgeLabel(playerUnread, "player"));
+    if (adminUnread) labels.push(badgeLabel(adminUnread, "admin"));
+    chatToggle.setAttribute(
+      "aria-label",
+      labels.length ? `Abrir chat: ${labels.join(", ")}` : "Abrir chat"
+    );
+  }
+
   function renderPlayerChat() {
     if (!getActivePlayer()) {
-      playerChatBadge.hidden = true;
-      chatToggle.classList.remove("floating-action--unread");
-      chatToggle.setAttribute("aria-label", "Abrir chat");
+      updatePlayerChatToggle(0, 0);
       return;
     }
     if (!chatModal.hidden) markChatSeen(PLAYER_LAST_SEEN_KEY);
     const messages = readChat();
     renderChatList(playerChatList, playerChatEmpty, messages);
-    const unread = unreadChatCount("admin", PLAYER_LAST_SEEN_KEY);
-    playerChatBadge.hidden = unread === 0;
-    playerChatBadge.textContent = unread > 9 ? "9+" : String(unread);
-    playerChatBadge.setAttribute(
-      "aria-label",
-      unread === 1 ? "1 mensagem nova" : `${unread} mensagens novas`
-    );
-    chatToggle.classList.toggle("floating-action--unread", unread > 0);
-    chatToggle.setAttribute(
-      "aria-label",
-      unread === 0
-        ? "Abrir chat"
-        : `Abrir chat: ${unread === 1 ? "1 mensagem nova" : `${unread} mensagens novas`}`
+    updatePlayerChatToggle(
+      unreadChatCount("player", PLAYER_LAST_SEEN_KEY),
+      unreadChatCount("admin", PLAYER_LAST_SEEN_KEY)
     );
   }
 
@@ -1046,12 +1124,12 @@
     if (!adminScreen.hidden) markChatSeen(ADMIN_LAST_SEEN_KEY);
     const messages = readChat();
     renderChatList(adminChatList, adminChatEmpty, messages);
-    const unread = unreadChatCount("player", ADMIN_LAST_SEEN_KEY);
-    adminChatBadge.hidden = unread === 0;
-    adminChatBadge.textContent = unread > 9 ? "9+" : `${unread} nova${unread === 1 ? "" : "s"}`;
-    adminChatBadge.setAttribute(
-      "aria-label",
-      unread === 1 ? "1 mensagem nova" : `${unread} mensagens novas`
+    renderChatBadges(
+      adminChatBadges,
+      adminPlayerChatBadge,
+      adminMasterChatBadge,
+      unreadChatCount("player", ADMIN_LAST_SEEN_KEY),
+      unreadChatCount("admin", ADMIN_LAST_SEEN_KEY)
     );
   }
 
@@ -1080,7 +1158,11 @@
     const player = getActivePlayer();
     const gameState = readGameState();
     const canChat =
-      !adminRequested && Boolean(player) && !isFinaleGame(gameState) && gameState.status !== "resetting";
+      !adminRequested &&
+      Boolean(player) &&
+      riddleAvailable &&
+      !isFinaleGame(gameState) &&
+      gameState.status !== "resetting";
     const canUseGameTools = canChat && gameState.status === "started";
     const canScan = canUseGameTools && !player.completed && !player.eliminated;
 
@@ -1170,6 +1252,69 @@
     }
   }
 
+  function showStartRules(gameState = readGameState(), player = getActivePlayer()) {
+    const token = startRulesToken(gameState, player);
+    if (!token) return;
+
+    riddleAvailable = false;
+    startRulesModal.hidden = false;
+    survivalWarningModal.hidden = true;
+    document.body.classList.add("is-modal-open");
+    focusElement(startRulesTitle);
+    updateFloatingActions();
+  }
+
+  function releaseInitialHint(token) {
+    const gameState = readGameState();
+    const player = getActivePlayer();
+    if (
+      token !== startRulesToken(gameState, player) ||
+      gameState.status !== "started" ||
+      !player ||
+      player.stage > 0 ||
+      player.completed ||
+      player.eliminated
+    ) {
+      return;
+    }
+
+    clearTensionTimer();
+    survivalWarningModal.hidden = true;
+    startRulesModal.hidden = true;
+    updateModalPageLock();
+    riddleAvailable = true;
+    showInitialHint();
+  }
+
+  function showSurvivalWarning(token, duration = START_WARNING_DURATION_MS) {
+    const gameState = readGameState();
+    const player = getActivePlayer();
+    if (token !== startRulesToken(gameState, player)) return;
+
+    clearTensionTimer();
+    riddleAvailable = false;
+    startRulesModal.hidden = true;
+    survivalWarningModal.hidden = false;
+    document.body.classList.add("is-modal-open");
+    focusElement(survivalWarningTitle);
+    updateFloatingActions();
+
+    tensionTimer = window.setTimeout(() => {
+      tensionTimer = null;
+      releaseInitialHint(token);
+    }, Math.max(0, duration));
+  }
+
+  function confirmStartRules() {
+    const gameState = readGameState();
+    const player = getActivePlayer();
+    if (gameState.status !== "started" || !player || player.stage > 0 || player.completed) return;
+
+    const acknowledgement = saveStartRulesAcknowledgement(gameState, player);
+    if (!acknowledgement) return;
+    showSurvivalWarning(acknowledgement.token, START_WARNING_DURATION_MS);
+  }
+
   function startTensionSequence(gameState = readGameState()) {
     if (adminRequested || gameState.status !== "started") return;
 
@@ -1184,16 +1329,24 @@
       return;
     }
 
-    const startToken = String(gameState.startedAt || "started");
+    const startToken = startRulesToken(gameState, player) || String(gameState.startedAt || "started");
     if (tensionShownFor === startToken) return;
 
     tensionShownFor = startToken;
-    riddleAvailable = true;
+    riddleAvailable = false;
     clearTensionTimer();
     dismissOpenModals();
     leaveLobbyButton.hidden = true;
     showLeaderboard({ focus: false });
-    showInitialHint();
+
+    const remainingWarning = remainingStartWarning(gameState, player);
+    if (remainingWarning === null) {
+      showStartRules(gameState, player);
+    } else if (remainingWarning > 0) {
+      showSurvivalWarning(startToken, remainingWarning);
+    } else {
+      releaseInitialHint(startToken);
+    }
   }
 
   function clearFinaleTimer() {
@@ -1315,7 +1468,16 @@
   }
 
   function modalList() {
-    return [phaseModal, qrScannerModal, qrErrorModal, chatModal, rulesModal, riddleModal];
+    return [
+      startRulesModal,
+      survivalWarningModal,
+      phaseModal,
+      qrScannerModal,
+      qrErrorModal,
+      chatModal,
+      rulesModal,
+      riddleModal,
+    ];
   }
 
   function openModal(modal, title) {
@@ -1341,7 +1503,67 @@
     else focusElement(playerNameInput);
   }
 
+  function clearPhaseImpactTimer() {
+    if (phaseImpactTimer !== null) {
+      clearTimeout(phaseImpactTimer);
+      phaseImpactTimer = null;
+    }
+    phaseImpactToken = null;
+    phaseImpactRelease = null;
+    phaseImpactLocked = false;
+  }
+
+  function clearVictoryRevealTimer() {
+    if (victoryRevealTimer !== null) {
+      clearTimeout(victoryRevealTimer);
+      victoryRevealTimer = null;
+    }
+    victoryRevealToken = null;
+    victoryImpactLocked = false;
+  }
+
+  function exitPhaseFullscreen() {
+    if (!phaseImpactFullscreenRequested) return;
+    phaseImpactFullscreenRequested = false;
+    try {
+      if (
+        document.fullscreenElement &&
+        (document.fullscreenElement === phaseModal || document.fullscreenElement === phaseVideo) &&
+        typeof document.exitFullscreen === "function"
+      ) {
+        const leavingFullscreen = document.exitFullscreen();
+        if (leavingFullscreen?.catch) leavingFullscreen.catch(() => {});
+      } else if (phaseVideo.webkitDisplayingFullscreen && typeof phaseVideo.webkitExitFullscreen === "function") {
+        phaseVideo.webkitExitFullscreen();
+      }
+    } catch {
+      // O overlay CSS ainda ocupa toda a tela quando a API nativa não está disponível.
+    }
+  }
+
+  function requestPhaseFullscreen() {
+    phaseImpactFullscreenRequested = true;
+    try {
+      if (typeof phaseModal.requestFullscreen === "function") {
+        const enteringFullscreen = phaseModal.requestFullscreen();
+        if (enteringFullscreen?.catch) {
+          enteringFullscreen.catch(() => {
+            phaseImpactFullscreenRequested = false;
+          });
+        }
+      } else if (typeof phaseVideo.webkitEnterFullscreen === "function") {
+        phaseVideo.webkitEnterFullscreen();
+      } else {
+        phaseImpactFullscreenRequested = false;
+      }
+    } catch {
+      phaseImpactFullscreenRequested = false;
+    }
+  }
+
   function resetVideo() {
+    clearPhaseImpactTimer();
+    exitPhaseFullscreen();
     try {
       phaseVideo.pause();
     } catch {
@@ -1353,13 +1575,17 @@
     } catch {
       // O próximo vídeo ainda pode ser carregado normalmente.
     }
+    phaseVideo.loop = false;
+    phaseVideo.muted = false;
     videoStatus.hidden = true;
     videoStatus.textContent = "";
   }
 
   function closePhaseModal() {
-    if (phaseModal.hidden) return;
+    if (phaseModal.hidden || phaseImpactLocked || victoryImpactLocked) return;
+    clearVictoryRevealTimer();
     resetVideo();
+    phaseModal.classList.remove("phase-modal--impact", "phase-modal--victory", "phase-modal--victory-reveal");
     phaseModal.hidden = true;
     updateModalPageLock();
     restorePageFocus();
@@ -1422,7 +1648,9 @@
   }
 
   function dismissOpenModals() {
-    if (!phaseModal.hidden) resetVideo();
+    clearTensionTimer();
+    clearVictoryRevealTimer();
+    if (!phaseModal.hidden || phaseImpactLocked) resetVideo();
     if (!qrScannerModal.hidden || qrScannerStream) stopQrScanner();
     modalList().forEach((modal) => {
       modal.hidden = true;
@@ -1473,6 +1701,8 @@
     return Boolean(
       player &&
         gameState.status === "started" &&
+        riddleAvailable &&
+        !isStartFlowPending(gameState, player) &&
         !player.completed &&
         !player.eliminated
     );
@@ -1598,41 +1828,69 @@
     videoStatus.hidden = false;
   }
 
-  function playVideoWithSound() {
-    if (!phaseVideo.getAttribute("src")) return;
-    phaseVideo.muted = false;
-    phaseVideo.volume = 1;
-
+  function finishPhaseImpact(token) {
+    if (token !== phaseImpactToken) return;
+    const release = phaseImpactRelease;
+    phaseImpactTimer = null;
+    phaseImpactToken = null;
+    phaseImpactRelease = null;
+    phaseImpactLocked = false;
+    phaseModal.classList.remove("phase-modal--impact");
+    exitPhaseFullscreen();
     try {
-      const playback = phaseVideo.play();
-      if (playback?.then) {
-        playback
-          .then(() => {
-            videoStatus.hidden = true;
-          })
-          .catch(() => {
-            showVideoStatus(
-              "O navegador bloqueou a reprodução automática. Toque em “Reproduzir vídeo com som”."
-            );
-          });
-      }
+      phaseVideo.pause();
     } catch {
-      showVideoStatus("Toque em “Reproduzir vídeo com som” para iniciar o vídeo.");
+      // O painel seguinte continua disponível mesmo se o navegador ainda estiver abrindo o vídeo.
     }
+    phaseVideo.loop = false;
+    if (typeof release === "function") release();
   }
 
-  function prepareVideo(videoPath) {
+  function startTransitionVideo(stage, release) {
+    clearVictoryRevealTimer();
     resetVideo();
+
+    const token = createId();
+    phaseImpactToken = token;
+    phaseImpactRelease = release;
+    phaseImpactLocked = true;
+    phaseModal.classList.remove("phase-modal--victory", "phase-modal--victory-reveal");
+    phaseModal.classList.add("phase-modal--impact");
+    phaseModal.setAttribute("aria-describedby", "video-status");
+    closePhaseModalButton.hidden = true;
+    phaseKicker.textContent = "";
+    phaseTitle.textContent = "A morte está observando.";
+    victoryImpactCopy.hidden = true;
+    hintCard.hidden = true;
+    victoryCard.hidden = true;
+    victoryArthurCallout.hidden = true;
+    victoryCountdownNote.hidden = true;
     videoWrap.hidden = false;
-    playVideoButton.hidden = false;
-    phaseVideo.setAttribute("src", videoPath);
-    showVideoStatus("Carregando vídeo com som…");
+    phaseVideo.loop = true;
+    phaseVideo.muted = false;
+    phaseVideo.volume = 1;
+    phaseVideo.setAttribute("src", `videos/fase${stage}.mp4`);
+
+    openModal(phaseModal, phaseTitle);
     try {
       phaseVideo.load();
     } catch {
-      // A tentativa de reprodução abaixo também lida com navegadores mais simples.
+      // O play abaixo ainda tenta iniciar o susto em navegadores mais simples.
     }
-    playVideoWithSound();
+
+    requestPhaseFullscreen();
+    try {
+      const playback = phaseVideo.play();
+      if (playback?.catch) {
+        playback.catch((error) => {
+          console.warn("Terror Gran Vita: autoplay do vídeo de transição foi bloqueado", error);
+        });
+      }
+    } catch (error) {
+      console.warn("Terror Gran Vita: não foi possível iniciar o vídeo de transição", error);
+    }
+
+    phaseImpactTimer = window.setTimeout(() => finishPhaseImpact(token), VIDEO_IMPACT_DURATION_MS);
   }
 
   function currentRiddleForStage(stage) {
@@ -1643,59 +1901,105 @@
 
   function showInitialHint() {
     const riddle = PROLOGUE_RIDDLE;
+    clearVictoryRevealTimer();
     resetVideo();
-    phaseModal.classList.remove("phase-modal--victory");
+    phaseModal.classList.remove("phase-modal--impact", "phase-modal--victory", "phase-modal--victory-reveal");
+    closePhaseModalButton.hidden = false;
     closePhaseModalButton.textContent = "Fechar";
     videoWrap.hidden = true;
-    playVideoButton.hidden = true;
     phaseModal.setAttribute("aria-describedby", "phase-hint");
     phaseKicker.textContent = "Fase 1 · Charada inicial";
     phaseTitle.textContent = "Charada da Fase 1";
-    phaseLocation.textContent = `Local: ${riddle.location}`;
+    victoryImpactCopy.hidden = true;
     hintLabel.textContent = "QR Code 01";
     phaseHint.textContent = riddle.text;
     hintCard.hidden = false;
     victoryCard.hidden = true;
+    victoryArthurCallout.hidden = true;
     victoryCountdownNote.hidden = true;
     victoryCountdownNote.textContent = "";
-    phaseLocation.hidden = false;
     openModal(phaseModal, phaseTitle);
+    updateFloatingActions();
+  }
+
+  function showNextRiddle(stage) {
+    const riddle = currentRiddleForStage(stage);
+    clearVictoryRevealTimer();
+    resetVideo();
+    phaseModal.classList.remove("phase-modal--impact", "phase-modal--victory", "phase-modal--victory-reveal");
+    closePhaseModalButton.hidden = false;
+    closePhaseModalButton.textContent = "Fechar";
+    phaseKicker.textContent = `Fase ${stage} concluída`;
+    phaseModal.setAttribute("aria-describedby", "phase-hint");
+    phaseTitle.textContent = "Próxima charada liberada";
+    victoryImpactCopy.hidden = true;
+    videoWrap.hidden = true;
+    hintLabel.textContent = riddle.label;
+    phaseHint.textContent = riddle.text;
+    hintCard.hidden = false;
+    victoryCard.hidden = true;
+    victoryArthurCallout.hidden = true;
+    victoryCountdownNote.hidden = true;
+    victoryCountdownNote.textContent = "";
+    openModal(phaseModal, phaseTitle);
+    updateFloatingActions();
+  }
+
+  function showVictoryReveal(victoryGameState, token) {
+    if (token !== victoryRevealToken) return;
+    victoryRevealTimer = null;
+    victoryImpactLocked = false;
+    phaseModal.classList.add("phase-modal--victory-reveal");
+    closePhaseModalButton.hidden = false;
+    closePhaseModalButton.textContent = "Ver placar";
+    victoryImpactCopy.hidden = true;
+    victoryCard.hidden = false;
+    victoryArthurCallout.hidden = false;
+    victoryMessage.textContent = `${victoryGameState.winnerName || "Você"} venceu a morte. ${VICTORY_MESSAGE}`;
+    victoryCountdownNote.hidden = false;
+    victoryCountdownNote.textContent =
+      "Os outros sobreviventes têm apenas 01:30 antes que a morte os alcance. Vá até Arthur imediatamente para encerrar a partida.";
+    phaseModal.setAttribute("aria-describedby", "victory-message victory-countdown-note");
+    focusElement(phaseTitle);
+  }
+
+  function showVictoryImpact(victoryGameState = readGameState()) {
+    clearVictoryRevealTimer();
+    resetVideo();
+    const token = String(victoryGameState.winnerAt || victoryGameState.countdownEndsAt || "winner");
+
+    phaseModal.classList.remove("phase-modal--impact", "phase-modal--victory-reveal");
+    phaseModal.classList.add("phase-modal--victory");
+    phaseModal.setAttribute("aria-describedby", "victory-impact-copy");
+    closePhaseModalButton.hidden = true;
+    phaseKicker.textContent = "Fase 12 · A morte perdeu";
+    phaseTitle.textContent = "Você venceu a morte.";
+    victoryImpactCopy.textContent = "A escuridão reconheceu a sua vitória.";
+    victoryImpactCopy.hidden = false;
+    videoWrap.hidden = true;
+    hintCard.hidden = true;
+    victoryCard.hidden = true;
+    victoryArthurCallout.hidden = true;
+    victoryCountdownNote.hidden = true;
+    victoryCountdownNote.textContent = "";
+    victoryImpactLocked = true;
+    openModal(phaseModal, phaseTitle);
+    updateFloatingActions();
+
+    victoryRevealToken = token;
+    victoryRevealTimer = window.setTimeout(() => {
+      if (token !== victoryRevealToken) return;
+      showVictoryReveal(victoryGameState, token);
+    }, VICTORY_IMPACT_DURATION_MS);
   }
 
   function showPhaseExperience(stage, victoryGameState = readGameState()) {
-    const riddle = currentRiddleForStage(stage);
-    const isEpicVictory = stage === LAST_STAGE;
     clearTensionTimer();
     riddleAvailable = true;
-    phaseModal.classList.toggle("phase-modal--victory", isEpicVictory);
-    closePhaseModalButton.textContent = isEpicVictory ? "Ver placar" : "Fechar";
-    phaseKicker.textContent =
-      isEpicVictory ? "Fase 12 · A morte perdeu" : `Fase ${stage} concluída`;
-    phaseModal.setAttribute(
-      "aria-describedby",
-      isEpicVictory ? "victory-message victory-countdown-note" : "phase-hint"
-    );
-    phaseTitle.textContent = isEpicVictory ? "Você venceu a morte." : "Próxima charada liberada";
-    phaseLocation.textContent = `Local: ${riddle.location}`;
-    phaseLocation.hidden = isEpicVictory;
-    hintLabel.textContent = riddle.label;
-    phaseHint.textContent = riddle.text;
-    hintCard.hidden = isEpicVictory;
-    victoryCard.hidden = !isEpicVictory;
-    victoryMessage.textContent = isEpicVictory
-      ? `${victoryGameState.winnerName || "Você"} escapou do pesadelo. ${VICTORY_MESSAGE}`
-      : "";
-    victoryCountdownNote.hidden = !isEpicVictory;
-    victoryCountdownNote.textContent = isEpicVictory
-      ? "O cronômetro de 01:30 foi disparado para os outros sobreviventes. Você é a única pessoa que escapou."
-      : "";
-    if (isEpicVictory) {
-      resetVideo();
-      videoWrap.hidden = true;
-      playVideoButton.hidden = true;
-    }
-    openModal(phaseModal, phaseTitle);
-    if (!isEpicVictory) prepareVideo(`videos/fase${stage}.mp4`);
+    startTransitionVideo(stage, () => {
+      if (stage === LAST_STAGE) showVictoryImpact(victoryGameState);
+      else showNextRiddle(stage);
+    });
     updateFloatingActions();
   }
 
@@ -1705,7 +2009,6 @@
     const riddle = currentRiddleForStage(player.stage);
     riddleKicker.textContent = riddle.label;
     riddleTitle.textContent = player.completed ? "Rota final confirmada" : "Charada atual";
-    riddleLocation.textContent = `Local: ${riddle.location}`;
     riddleText.textContent = riddle.text;
     openModal(riddleModal, riddleTitle);
   }
@@ -1837,18 +2140,34 @@
   }
 
   async function processScannedPhase(stage) {
+    const currentGameState = readGameState();
+    const currentPlayer = getActivePlayer();
+    if (
+      currentGameState.status === "started" &&
+      currentPlayer &&
+      currentPlayer.stage === 0 &&
+      (!riddleAvailable || isStartFlowPending(currentGameState, currentPlayer))
+    ) {
+      clearQrParameter();
+      startTensionSequence(currentGameState);
+      return false;
+    }
+
     const result = await advancePlayerToStage(stage);
 
     if (result.status === "advanced" || result.status === "won") {
       clearQrParameter();
       clearTensionTimer();
+      let shouldShowExperience = true;
       if (result.status === "won") {
-        winnerExperienceShownFor = String(
+        const winnerToken = String(
           result.gameState?.winnerAt || result.gameState?.countdownEndsAt || "winner"
         );
+        shouldShowExperience = winnerExperienceShownFor !== winnerToken;
+        winnerExperienceShownFor = winnerToken;
       }
       showLeaderboard({ focus: false });
-      showPhaseExperience(stage, result.gameState);
+      if (shouldShowExperience) showPhaseExperience(stage, result.gameState);
       return true;
     }
 
@@ -2328,7 +2647,9 @@
     if (isWaitingGame(gameState)) {
       tensionShownFor = null;
       winnerExperienceShownFor = null;
+      clearTensionTimer();
       clearFinaleTimer();
+      dismissOpenModals();
       riddleAvailable = false;
       if (getActivePlayer()) showLobby({ focus: false });
       else showWelcome();
@@ -2453,6 +2774,7 @@
   leaveLobbyButton.addEventListener("click", () => void leaveLobby());
   startSurvivalButton.addEventListener("click", () => void startSurvival());
   resetSurvivalButton.addEventListener("click", () => void resetSurvival());
+  confirmStartRulesButton.addEventListener("click", confirmStartRules);
   closePhaseModalButton.addEventListener("click", closePhaseModal);
   openQrScannerButton.addEventListener("click", () => void openQrScanner());
   openQrScannerFromPhaseButton.addEventListener("click", () => void openQrScanner());
@@ -2464,7 +2786,6 @@
   closeChatModalButton.addEventListener("click", closeChatModal);
   closeRulesModalButton.addEventListener("click", closeRulesModal);
   closeRiddleModalButton.addEventListener("click", closeRiddleModal);
-  playVideoButton.addEventListener("click", playVideoWithSound);
   chatToggle.addEventListener("click", openPlayerChat);
   rulesToggle.addEventListener("click", showRules);
   riddleToggle.addEventListener("click", showCurrentRiddle);

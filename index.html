@@ -2,7 +2,7 @@
 <html lang="pt-BR">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta
       name="description"
       content="Terror Gran Vita — Sobrevivência por QR Codes em 27.11.2026."
@@ -296,7 +296,10 @@
               <p class="eyebrow">Canal geral</p>
               <h2 id="admin-chat-title">Dúvidas dos jogadores</h2>
             </div>
-            <span class="chat-notification" id="admin-chat-badge" aria-live="polite" hidden></span>
+            <span class="chat-badge-stack" id="admin-chat-badges" aria-live="polite" hidden>
+              <span class="chat-notification chat-badge--player" id="admin-player-chat-badge" hidden></span>
+              <span class="chat-notification chat-badge--admin" id="admin-master-chat-badge" hidden></span>
+            </span>
           </div>
           <ol class="chat-list" id="admin-chat-list" aria-live="polite"></ol>
           <p class="chat-empty" id="admin-chat-empty">Nenhuma mensagem ainda.</p>
@@ -324,11 +327,61 @@
         Escanear QR Code
       </button>
       <button class="floating-action" id="chat-toggle" type="button" aria-label="Abrir chat">
-        Chat <span class="mini-badge" id="player-chat-badge" aria-live="polite" hidden></span>
+        Chat
+        <span class="chat-badge-stack" id="player-chat-badges" aria-live="polite" hidden>
+          <span class="mini-badge chat-badge--player" id="player-chat-player-badge" hidden></span>
+          <span class="mini-badge chat-badge--admin" id="player-chat-admin-badge" hidden></span>
+        </span>
       </button>
       <button class="floating-action" id="rules-toggle" type="button">Regras</button>
       <button class="floating-action" id="riddle-toggle" type="button">Ver charada atual</button>
     </nav>
+
+    <section
+      class="game-modal rules-intro-modal"
+      id="start-rules-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="start-rules-title"
+      aria-describedby="start-rules-copy"
+      hidden
+    >
+      <div class="modal-backdrop" aria-hidden="true"></div>
+      <div class="modal-panel rules-intro-panel">
+        <p class="eyebrow">Antes de a porta se fechar</p>
+        <h2 id="start-rules-title" tabindex="-1">Regras oficiais da Sobrevivência</h2>
+        <p class="modal-message" id="start-rules-copy">
+          Leia com atenção. Ao confirmar, você aceita jogar sob estas regras.
+        </p>
+        <ul class="rules-list rules-list--official">
+          <li>Jogue sozinho. É proibido formar grupos, jogar em dupla ou acompanhar outro participante.</li>
+          <li>Não troque dicas, respostas, localizações ou pistas com ninguém.</li>
+          <li>O Canal Geral / Dúvidas dos jogadores serve exclusivamente para tirar dúvidas com o Mestre.</li>
+          <li>É proibido conversar entre jogadores ou usar o chat para ajudar outra pessoa.</li>
+          <li>Não corra, não suba em estruturas e não mova QR Codes.</li>
+        </ul>
+        <button id="confirm-start-rules" type="button">Confirmar / Entendi</button>
+      </div>
+    </section>
+
+    <section
+      class="game-modal survival-warning"
+      id="survival-warning-modal"
+      role="alertdialog"
+      aria-modal="true"
+      aria-labelledby="survival-warning-title"
+      aria-describedby="survival-warning-copy"
+      hidden
+    >
+      <div class="modal-backdrop" aria-hidden="true"></div>
+      <div class="modal-panel survival-warning__panel">
+        <p class="eyebrow">Último aviso</p>
+        <h2 id="survival-warning-title" tabindex="-1">Apenas um vencedor sobreviverá.</h2>
+        <p class="survival-warning__copy" id="survival-warning-copy">
+          A partida começou. Siga sozinho — a morte está observando.
+        </p>
+      </div>
+    </section>
 
     <section
       class="game-modal"
@@ -344,15 +397,12 @@
         <button class="modal-close" id="close-phase-modal" type="button">Fechar</button>
         <p class="eyebrow" id="phase-kicker">Nova pista</p>
         <h2 id="phase-title" tabindex="-1"></h2>
-        <p class="riddle-location" id="phase-location"></p>
+        <p class="victory-impact-copy" id="victory-impact-copy" hidden></p>
 
         <div class="video-wrap" id="video-wrap">
-          <video id="phase-video" controls playsinline preload="metadata"></video>
+          <video id="phase-video" playsinline preload="auto"></video>
           <p class="video-status" id="video-status" aria-live="polite" hidden></p>
         </div>
-        <button class="sound-button" id="play-video" type="button">
-          Reproduzir vídeo com som
-        </button>
         <button class="scan-qr-button" id="open-qr-scanner-from-phase" type="button">
           Escanear QR Code
         </button>
@@ -364,6 +414,7 @@
 
         <section class="victory-card" id="victory-card" hidden>
           <p class="card-kicker">Vitória</p>
+          <p class="victory-arthur-callout" id="victory-arthur-callout" hidden>PROCURE ARTHUR AGORA</p>
           <p id="victory-message"></p>
           <p class="victory-countdown-note" id="victory-countdown-note" hidden></p>
         </section>
@@ -430,6 +481,9 @@
         <button class="modal-close" id="close-chat-modal" type="button">Fechar</button>
         <p class="eyebrow">Canal geral</p>
         <h2 id="chat-title" tabindex="-1">Chat da Sobrevivência</h2>
+        <p class="chat-purpose">
+          Use este canal somente para dúvidas ao Mestre. Conversar entre jogadores ou trocar dicas é proibido.
+        </p>
         <ol class="chat-list" id="player-chat-list" aria-live="polite"></ol>
         <p class="chat-empty" id="player-chat-empty">Nenhuma mensagem ainda.</p>
         <form class="chat-form" id="player-chat-form">
@@ -464,7 +518,9 @@
           <li>Não correr.</li>
           <li>Não subir em estruturas.</li>
           <li>Não trocar QR Codes de lugar.</li>
-          <li>Não andar em duplas.</li>
+          <li>Jogue sozinho: não ande em duplas ou grupos.</li>
+          <li>Não troque dicas, respostas, pistas ou localizações com outros jogadores.</li>
+          <li>O Canal Geral / Dúvidas dos jogadores serve exclusivamente para tirar dúvidas com o Mestre. É proibido conversar ou ajudar outros participantes por lá.</li>
         </ul>
       </div>
     </section>
@@ -483,7 +539,6 @@
         <button class="modal-close" id="close-riddle-modal" type="button">Sair da charada</button>
         <p class="eyebrow" id="riddle-kicker">Charada atual</p>
         <h2 id="riddle-title" tabindex="-1"></h2>
-        <p class="riddle-location" id="riddle-location"></p>
         <p class="riddle-text" id="riddle-text"></p>
         <button class="scan-qr-button" id="open-qr-scanner-from-riddle" type="button">
           Escanear QR Code
