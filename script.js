@@ -1,11 +1,9 @@
 (() => {
   "use strict";
 
+  // O único dado persistido no navegador é o identificador desta aba, usado para
+  // reconectar o jogador já registrado. Todo estado de partida permanece no Firestore.
   const CURRENT_PLAYER_KEY = "terror-gran-vita:current-player:v1";
-  const ADMIN_AUTH_KEY = "terror-gran-vita:admin-auth:v1";
-  const ADMIN_LAST_SEEN_KEY = "terror-gran-vita:admin-last-seen-chat:v1";
-  const PLAYER_LAST_SEEN_KEY = "terror-gran-vita:player-last-seen-chat:v1";
-  const START_RULES_ACKNOWLEDGEMENT_KEY = "terror-gran-vita:start-rules-acknowledgement:v1";
   const FIREBASE_VERSION = "10.14.1";
   const firebaseConfig = {
     apiKey: "AIzaSyCOJ_Fsy70b8RuHfag58AgZKfYCPWJ5GF0",
@@ -19,7 +17,6 @@
   const ADMIN_PASSWORD = "ola12345";
   const MAX_NAME_LENGTH = 24;
   const MAX_CHAT_LENGTH = 320;
-  const MAX_CHAT_MESSAGES = 100;
   const LAST_STAGE = 12;
   const START_WARNING_DURATION_MS = 5 * 1000;
   const VIDEO_IMPACT_DURATION_MS = 3 * 1000;
@@ -135,6 +132,7 @@
     "Parabéns! Para receber o seu prêmio, venha até mim sem medo algum e diga: 'Arthur, já sei que é você, quero meu prêmio'";
 
   let adminRequested = new URLSearchParams(window.location.search).get("admin") === "true";
+  let adminAuthenticated = false;
   let currentPlayerId = readCurrentPlayerId();
   let tensionTimer = null;
   let tensionShownFor = null;
@@ -179,6 +177,7 @@
     },
     checklist: {},
     chat: [],
+    adminChatReadAt: 0,
   };
 
   const welcomeScreen = document.querySelector("#welcome-screen");
@@ -376,6 +375,9 @@
       eliminated: Boolean(data.eliminated),
       joinedAt: timestampToMillis(data.joinedAt),
       updatedAt: timestampToMillis(data.updatedAt),
+      chatReadAt: timestampToMillis(data.chatReadAt),
+      rulesConfirmedFor: data.rulesConfirmedFor ? String(data.rulesConfirmedFor) : null,
+      rulesConfirmedAt: timestampToMillis(data.rulesConfirmedAt),
     };
   }
 
@@ -413,6 +415,14 @@
     }
   }
 
+  function updateCachedPlayer(playerId, changes) {
+    const id = String(playerId);
+    cloud.players = cloud.players.map((player) =>
+      player.id === id ? { ...player, ...changes } : player
+    );
+    if (pendingPlayer?.id === id) pendingPlayer = { ...pendingPlayer, ...changes };
+  }
+
   function setChecklistFromSnapshot(snapshot) {
     cloud.checklist = snapshot.exists() ? { ...snapshot.data() } : {};
   }
@@ -424,16 +434,16 @@
       .reverse();
   }
 
+  function setAdminChatStateFromSnapshot(snapshot) {
+    cloud.adminChatReadAt = snapshot.exists() ? timestampToMillis(snapshot.data()?.chatReadAt) : 0;
+  }
+
   function playerQuery() {
     return firebaseApi.query(refs.players, firebaseApi.orderBy("updatedAt", "desc"));
   }
 
   function chatQuery() {
-    return firebaseApi.query(
-      refs.chat,
-      firebaseApi.orderBy("createdAt", "desc"),
-      firebaseApi.limit(MAX_CHAT_MESSAGES)
-    );
+    return firebaseApi.query(refs.chat, firebaseApi.orderBy("createdAt", "desc"));
   }
 
   function reportCloudError(error) {
@@ -454,6 +464,7 @@
       players: firebaseApi.collection(db, ...gamePath, "players"),
       names: firebaseApi.collection(db, ...gamePath, "names"),
       checklist: firebaseApi.doc(db, ...gamePath, "admin", "checklist"),
+      adminChatState: firebaseApi.doc(db, ...gamePath, "admin", "chatState"),
       chat: firebaseApi.collection(db, ...gamePath, "chat"),
     };
     refs.player = (playerId) => firebaseApi.doc(refs.players, String(playerId));
@@ -465,6 +476,7 @@
     const created = await firebaseApi.runTransaction(db, async (transaction) => {
       const gameSnapshot = await transaction.get(refs.game);
       const checklistSnapshot = await transaction.get(refs.checklist);
+      const adminChatStateSnapshot = await transaction.get(refs.adminChatState);
       const now = Date.now();
 
       if (!gameSnapshot.exists()) {
@@ -484,7 +496,14 @@
       if (!checklistSnapshot.exists()) {
         transaction.set(refs.checklist, defaultQrChecklist());
       }
-      return { game: !gameSnapshot.exists(), checklist: !checklistSnapshot.exists() };
+      if (!adminChatStateSnapshot.exists()) {
+        transaction.set(refs.adminChatState, { chatReadAt: 0, updatedAt: now });
+      }
+      return {
+        game: !gameSnapshot.exists(),
+        checklist: !checklistSnapshot.exists(),
+        adminChatState: !adminChatStateSnapshot.exists(),
+      };
     });
 
     // Registra a versão do formato da sala sem sobrescrever uma partida já existente.
@@ -494,16 +513,18 @@
   }
 
   async function hydrateCloudCaches() {
-    const [gameSnapshot, playersSnapshot, checklistSnapshot, chatSnapshot] = await Promise.all([
+    const [gameSnapshot, playersSnapshot, checklistSnapshot, chatSnapshot, adminChatStateSnapshot] = await Promise.all([
       firebaseApi.getDoc(refs.game),
       firebaseApi.getDocs(playerQuery()),
       firebaseApi.getDoc(refs.checklist),
       firebaseApi.getDocs(chatQuery()),
+      firebaseApi.getDoc(refs.adminChatState),
     ]);
     cloud.gameState = normalizeGameState(gameSnapshot.data());
     setPlayersFromSnapshot(playersSnapshot);
     setChecklistFromSnapshot(checklistSnapshot);
     setChatFromSnapshot(chatSnapshot);
+    setAdminChatStateFromSnapshot(adminChatStateSnapshot);
   }
 
   function subscribeToCloudState() {
@@ -546,6 +567,15 @@
       },
       reportCloudError
     );
+
+    firebaseApi.onSnapshot(
+      refs.adminChatState,
+      (snapshot) => {
+        setAdminChatStateFromSnapshot(snapshot);
+        if (cloudReady) renderChatViews();
+      },
+      reportCloudError
+    );
   }
 
   async function waitForFirebaseSdk() {
@@ -582,7 +612,6 @@
         "onSnapshot",
         "query",
         "orderBy",
-        "limit",
         "writeBatch",
         "runTransaction",
       ];
@@ -705,21 +734,12 @@
   }
 
   function isAdminAuthenticated() {
-    try {
-      return sessionStorage.getItem(ADMIN_AUTH_KEY) === "granted";
-    } catch {
-      return false;
-    }
+    return adminAuthenticated;
   }
 
   function setAdminAuthenticated(value) {
-    try {
-      if (value) sessionStorage.setItem(ADMIN_AUTH_KEY, "granted");
-      else sessionStorage.removeItem(ADMIN_AUTH_KEY);
-      return true;
-    } catch {
-      return false;
-    }
+    adminAuthenticated = Boolean(value);
+    return true;
   }
 
   function startRulesToken(gameState = readGameState(), player = getActivePlayer()) {
@@ -730,26 +750,75 @@
   function readStartRulesAcknowledgement(gameState = readGameState(), player = getActivePlayer()) {
     const token = startRulesToken(gameState, player);
     if (!token) return null;
-    try {
-      const stored = JSON.parse(sessionStorage.getItem(START_RULES_ACKNOWLEDGEMENT_KEY) || "null");
-      const confirmedAt = Number(stored?.confirmedAt);
-      return stored?.token === token && Number.isFinite(confirmedAt) && confirmedAt > 0
-        ? { token, confirmedAt }
-        : null;
-    } catch {
-      return null;
+    const confirmedAt = Number(player?.rulesConfirmedAt);
+    return player?.rulesConfirmedFor === token && Number.isFinite(confirmedAt) && confirmedAt > 0
+      ? { token, confirmedAt }
+      : null;
+  }
+
+  function rollbackStartRulesAcknowledgement(acknowledgement, playerId) {
+    const gameState = readGameState();
+    const player = getActivePlayer();
+    if (player?.id !== playerId || player.rulesConfirmedFor !== acknowledgement.token) return;
+
+    updateCachedPlayer(playerId, { rulesConfirmedFor: null, rulesConfirmedAt: 0 });
+    if (
+      gameState.status === "started" &&
+      player.stage === 0 &&
+      startRulesToken(gameState, player) === acknowledgement.token
+    ) {
+      clearTensionTimer();
+      dismissOpenModals();
+      riddleAvailable = false;
+      showStartRules(gameState, getActivePlayer());
     }
   }
 
+  function persistStartRulesAcknowledgement(acknowledgement, playerId) {
+    if (!cloudReady || cloudFailed || !acknowledgement || !playerId) return;
+    void firebaseApi
+      .runTransaction(db, async (transaction) => {
+        const gameSnapshot = await transaction.get(refs.game);
+        const gameState = normalizeGameState(gameSnapshot.data());
+        const playerReference = refs.player(playerId);
+        const playerSnapshot = await transaction.get(playerReference);
+        if (
+          !playerSnapshot.exists() ||
+          gameState.status !== "started" ||
+          startRulesToken(gameState, { id: playerId }) !== acknowledgement.token
+        ) {
+          return false;
+        }
+        transaction.set(
+          playerReference,
+          {
+            rulesConfirmedFor: acknowledgement.token,
+            rulesConfirmedAt: acknowledgement.confirmedAt,
+          },
+          { merge: true }
+        );
+        return true;
+      })
+      .then((saved) => {
+        if (saved) return;
+        rollbackStartRulesAcknowledgement(acknowledgement, playerId);
+      })
+      .catch((error) => {
+        console.error("Terror Gran Vita: não foi possível salvar a confirmação das regras", error);
+        rollbackStartRulesAcknowledgement(acknowledgement, playerId);
+      });
+  }
+
   function saveStartRulesAcknowledgement(gameState = readGameState(), player = getActivePlayer()) {
+    if (!cloudReady || cloudFailed) return null;
     const token = startRulesToken(gameState, player);
     if (!token) return null;
     const acknowledgement = { token, confirmedAt: Date.now() };
-    try {
-      sessionStorage.setItem(START_RULES_ACKNOWLEDGEMENT_KEY, JSON.stringify(acknowledgement));
-    } catch {
-      // A sequência continua nesta aba mesmo se o armazenamento estiver indisponível.
-    }
+    updateCachedPlayer(player.id, {
+      rulesConfirmedFor: acknowledgement.token,
+      rulesConfirmedAt: acknowledgement.confirmedAt,
+    });
+    persistStartRulesAcknowledgement(acknowledgement, player.id);
     return acknowledgement;
   }
 
@@ -1043,26 +1112,78 @@
     list.append(content);
   }
 
-  function readSeenTimestamp(key) {
-    try {
-      return Number(sessionStorage.getItem(key)) || 0;
-    } catch {
-      return 0;
-    }
+  function latestChatTimestamp() {
+    return readChat().at(-1)?.createdAt || 0;
   }
 
-  function markChatSeen(key) {
-    const newest = readChat().at(-1)?.createdAt ?? Date.now();
-    try {
-      sessionStorage.setItem(key, String(newest));
-    } catch {
-      // O chat segue visível mesmo sem memória de leitura.
-    }
+  function chatReadAtFor(viewerRole) {
+    if (viewerRole === "admin") return cloud.adminChatReadAt || 0;
+    return getActivePlayer()?.chatReadAt || 0;
   }
 
-  function unreadChatCount(role, seenKey) {
-    const lastSeen = readSeenTimestamp(seenKey);
-    return readChat().filter((message) => message.role === role && message.createdAt > lastSeen).length;
+  function updateChatReadCache(viewerRole, readAt, playerId = currentPlayerId) {
+    if (viewerRole === "admin") {
+      cloud.adminChatReadAt = readAt;
+      return;
+    }
+    if (playerId) updateCachedPlayer(playerId, { chatReadAt: readAt });
+  }
+
+  function persistChatReadAt(viewerRole, readAt, playerId, previousReadAt) {
+    if (!cloudReady || cloudFailed) return;
+    const reference = viewerRole === "admin" ? refs.adminChatState : refs.player(playerId);
+    if (!reference) return;
+
+    void firebaseApi
+      .runTransaction(db, async (transaction) => {
+        const gameSnapshot = await transaction.get(refs.game);
+        if (normalizeGameState(gameSnapshot.data()).status === "resetting") return false;
+
+        const receiptSnapshot = await transaction.get(reference);
+        if (viewerRole === "player" && !receiptSnapshot.exists()) return false;
+        const storedReadAt = receiptSnapshot.exists()
+          ? timestampToMillis(receiptSnapshot.data()?.chatReadAt)
+          : 0;
+        if (storedReadAt >= readAt) return true;
+
+        transaction.set(
+          reference,
+          { chatReadAt: readAt, chatReadUpdatedAt: Date.now() },
+          { merge: true }
+        );
+        return true;
+      })
+      .then((saved) => {
+        if (saved) return;
+        if (chatReadAtFor(viewerRole) === readAt) {
+          updateChatReadCache(viewerRole, previousReadAt, playerId);
+        }
+      })
+      .catch((error) => {
+        console.error("Terror Gran Vita: não foi possível salvar o recibo de leitura do chat", error);
+        if (chatReadAtFor(viewerRole) === readAt) {
+          updateChatReadCache(viewerRole, previousReadAt, playerId);
+        }
+      });
+  }
+
+  function markChatSeen(viewerRole) {
+    if (!cloudReady || cloudFailed) return false;
+    const newest = latestChatTimestamp();
+    const previousReadAt = chatReadAtFor(viewerRole);
+    const playerId = viewerRole === "player" ? currentPlayerId : null;
+    if (!newest || newest <= previousReadAt || (viewerRole === "player" && !playerId)) return false;
+
+    updateChatReadCache(viewerRole, newest, playerId);
+    persistChatReadAt(viewerRole, newest, playerId, previousReadAt);
+    return true;
+  }
+
+  function unreadChatCount(role, lastSeenAt) {
+    const normalizedLastSeenAt = Number(lastSeenAt) || 0;
+    return readChat().filter(
+      (message) => message.role === role && message.createdAt > normalizedLastSeenAt
+    ).length;
   }
 
   function badgeLabel(count, role) {
@@ -1110,30 +1231,32 @@
       updatePlayerChatToggle(0, 0);
       return;
     }
-    if (!chatModal.hidden) markChatSeen(PLAYER_LAST_SEEN_KEY);
     const messages = readChat();
+    const chatReadAt = chatReadAtFor("player");
     renderChatList(playerChatList, playerChatEmpty, messages);
     updatePlayerChatToggle(
-      unreadChatCount("player", PLAYER_LAST_SEEN_KEY),
-      unreadChatCount("admin", PLAYER_LAST_SEEN_KEY)
+      unreadChatCount("player", chatReadAt),
+      unreadChatCount("admin", chatReadAt)
     );
   }
 
   function renderAdminChat() {
     if (!isAdminAuthenticated()) return;
-    if (!adminScreen.hidden) markChatSeen(ADMIN_LAST_SEEN_KEY);
     const messages = readChat();
+    const chatReadAt = chatReadAtFor("admin");
     renderChatList(adminChatList, adminChatEmpty, messages);
     renderChatBadges(
       adminChatBadges,
       adminPlayerChatBadge,
       adminMasterChatBadge,
-      unreadChatCount("player", ADMIN_LAST_SEEN_KEY),
-      unreadChatCount("admin", ADMIN_LAST_SEEN_KEY)
+      unreadChatCount("player", chatReadAt),
+      unreadChatCount("admin", chatReadAt)
     );
   }
 
   function renderChatViews() {
+    if (!chatModal.hidden) markChatSeen("player");
+    if (adminRequested && isAdminAuthenticated() && !adminScreen.hidden) markChatSeen("admin");
     renderPlayerChat();
     if (adminRequested && isAdminAuthenticated()) renderAdminChat();
   }
@@ -1626,7 +1749,7 @@
 
   function closeChatModal() {
     if (chatModal.hidden) return;
-    markChatSeen(PLAYER_LAST_SEEN_KEY);
+    markChatSeen("player");
     renderPlayerChat();
     chatModal.hidden = true;
     updateModalPageLock();
@@ -2020,7 +2143,7 @@
   function openPlayerChat() {
     if (!getActivePlayer()) return;
     renderPlayerChat();
-    markChatSeen(PLAYER_LAST_SEEN_KEY);
+    markChatSeen("player");
     renderPlayerChat();
     playerChatError.textContent = "";
     openModal(chatModal, chatTitle);
@@ -2273,6 +2396,9 @@
           eliminated: false,
           joinedAt: storedPlayer?.joinedAt || now,
           updatedAt: now,
+          chatReadAt: storedPlayer?.chatReadAt || now,
+          rulesConfirmedFor: null,
+          rulesConfirmedAt: 0,
         };
         transaction.set(playerReference, player);
         transaction.set(nameReference, {
@@ -2513,6 +2639,11 @@
           },
           { merge: true }
         );
+        transaction.set(
+          refs.adminChatState,
+          { chatReadAt: 0, chatReadUpdatedAt: now },
+          { merge: true }
+        );
         return {
           status: "reset",
           playersRemoved: playersSnapshot.size,
@@ -2526,6 +2657,7 @@
       }
 
       pendingPlayer = null;
+      cloud.adminChatReadAt = 0;
       clearCurrentPlayer();
       tensionShownFor = null;
       winnerExperienceShownFor = null;
@@ -2621,8 +2753,7 @@
 
     input.value = "";
     errorElement.textContent = "";
-    if (role === "admin") markChatSeen(ADMIN_LAST_SEEN_KEY);
-    else markChatSeen(PLAYER_LAST_SEEN_KEY);
+    markChatSeen(role);
     renderChatViews();
     return true;
   }
@@ -2790,7 +2921,7 @@
   rulesToggle.addEventListener("click", showRules);
   riddleToggle.addEventListener("click", showCurrentRiddle);
   markChatReadButton.addEventListener("click", () => {
-    markChatSeen(ADMIN_LAST_SEEN_KEY);
+    markChatSeen("admin");
     renderAdminChat();
   });
 
