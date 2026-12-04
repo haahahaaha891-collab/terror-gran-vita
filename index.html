@@ -75,7 +75,7 @@
           <p class="form-error" id="name-error" role="alert" aria-live="polite"></p>
         </form>
 
-        <p class="quiet-note">Aguarde o Mestre abrir a Sobrevivência.</p>
+        <p class="quiet-note">Aguarde haahha abrir a Sobrevivência.</p>
         <p class="cloud-status" id="cloud-status" role="status" aria-live="polite">
           Conectando à sala em nuvem…
         </p>
@@ -88,7 +88,7 @@
           <p class="empty-state" id="welcome-player-empty">A sala ainda está vazia.</p>
         </section>
         <button class="admin-access" id="open-admin" type="button">
-          Acesso do Mestre
+          Acesso de haahha
         </button>
       </section>
 
@@ -99,7 +99,7 @@
         hidden
       >
         <p class="eyebrow">Sala de espera · Terror Gran Vita</p>
-        <h1 id="lobby-title" tabindex="-1">Aguardando o Mestre iniciar a Sobrevivência...</h1>
+        <h1 id="lobby-title" tabindex="-1">Aguardando haahha iniciar a Sobrevivência...</h1>
         <p class="intro">
           Permaneça atento. Quando a porta se fechar, não haverá volta.
         </p>
@@ -149,7 +149,7 @@
         <p class="eyebrow">Entradas encerradas</p>
         <h1 id="entry-closed-title" tabindex="-1">A Sobrevivência já começou</h1>
         <p class="intro">
-          O Mestre fechou a sala. Não é mais possível entrar ou trocar de jogador.
+          haahha fechou a sala. Não é mais possível entrar ou trocar de jogador.
         </p>
       </section>
 
@@ -183,7 +183,12 @@
             <p class="eyebrow">27.11.2026 · Terror Gran Vita</p>
             <h1 id="leaderboard-title" tabindex="-1">Placar de sobreviventes</h1>
           </div>
-          <p class="live-status"><span aria-hidden="true"></span> AO VIVO</p>
+          <div class="leaderboard-header-actions">
+            <p class="live-status"><span aria-hidden="true"></span> AO VIVO</p>
+            <button class="text-button leaderboard-return" id="return-to-victory" type="button" hidden>
+              Voltar às instruções do prêmio
+            </button>
+          </div>
         </header>
 
         <p class="current-player" id="current-player" aria-live="polite"></p>
@@ -208,11 +213,11 @@
         hidden
       >
         <p class="eyebrow">Acesso restrito</p>
-        <h1 id="admin-login-title" tabindex="-1">Mestre haahha</h1>
+        <h1 id="admin-login-title" tabindex="-1">haahha</h1>
         <p class="intro">Informe a senha para abrir o controle da Sobrevivência.</p>
 
         <form class="player-form" id="admin-login-form" novalidate>
-          <label for="admin-password">Senha do Mestre</label>
+          <label for="admin-password">Senha de haahha</label>
           <div class="form-row">
             <input
               id="admin-password"
@@ -239,10 +244,10 @@
         <header class="leaderboard-header admin-header">
           <div>
             <p class="eyebrow">Controle exclusivo · haahha</p>
-            <h1 id="admin-title" tabindex="-1">Painel do Mestre</h1>
+            <h1 id="admin-title" tabindex="-1">Painel de haahha</h1>
           </div>
           <div class="admin-header-actions">
-            <p class="live-status"><span aria-hidden="true"></span> MESTRE</p>
+            <p class="live-status"><span aria-hidden="true"></span> haahha</p>
             <button class="text-button" id="logout-admin" type="button">Sair do painel</button>
           </div>
         </header>
@@ -296,7 +301,7 @@
             </div>
             <span class="chat-badge-stack" id="admin-chat-badges" aria-live="polite" hidden>
               <span class="chat-notification chat-badge--player" id="admin-player-chat-badge" hidden></span>
-              <span class="chat-notification chat-badge--admin" id="admin-master-chat-badge" hidden></span>
+              <span class="chat-notification chat-badge--admin" id="admin-haahha-chat-badge" hidden></span>
             </span>
           </div>
           <ol class="chat-list" id="admin-chat-list" aria-live="polite"></ol>
@@ -354,7 +359,7 @@
         <ul class="rules-list rules-list--official">
           <li>Jogue sozinho. É proibido formar grupos, jogar em dupla ou acompanhar outro participante.</li>
           <li>Não troque dicas, respostas, localizações ou pistas com ninguém.</li>
-          <li>O Canal Geral / Dúvidas dos jogadores serve exclusivamente para tirar dúvidas com o Mestre.</li>
+          <li>O Canal Geral / Dúvidas dos jogadores serve exclusivamente para tirar dúvidas com haahha.</li>
           <li>É proibido conversar entre jogadores ou usar o chat para ajudar outra pessoa.</li>
           <li>Não corra, não suba em estruturas e não mova QR Codes.</li>
         </ul>
@@ -480,8 +485,9 @@
         <p class="eyebrow">Canal geral</p>
         <h2 id="chat-title" tabindex="-1">Chat da Sobrevivência</h2>
         <p class="chat-purpose">
-          Use este canal somente para dúvidas ao Mestre. Conversar entre jogadores ou trocar dicas é proibido.
+          Use este canal somente para dúvidas a haahha. Conversar entre jogadores ou trocar dicas é proibido.
         </p>
+        <p class="chat-mute-notice" id="player-chat-mute-notice" role="alert" aria-live="assertive" hidden></p>
         <ol class="chat-list" id="player-chat-list" aria-live="polite"></ol>
         <p class="chat-empty" id="player-chat-empty">Nenhuma mensagem ainda.</p>
         <form class="chat-form" id="player-chat-form">
@@ -496,6 +502,38 @@
           <button type="submit">Enviar</button>
         </form>
         <p class="form-error" id="player-chat-error" role="alert" aria-live="polite"></p>
+      </div>
+    </section>
+
+    <section
+      class="game-modal moderation-modal"
+      id="chat-moderation-modal"
+      role="alertdialog"
+      aria-modal="true"
+      aria-labelledby="chat-moderation-title"
+      aria-describedby="chat-moderation-copy"
+      hidden
+    >
+      <div class="modal-backdrop" aria-hidden="true"></div>
+      <div class="modal-panel modal-panel--utility modal-panel--moderation">
+        <button class="modal-close" id="close-chat-moderation" type="button">Cancelar</button>
+        <p class="eyebrow">Moderação do chat</p>
+        <h2 id="chat-moderation-title" tabindex="-1">Apagar e silenciar</h2>
+        <p class="modal-message" id="chat-moderation-copy">
+          Tem certeza de que deseja apagar esta mensagem? O jogador também ficará silenciado pelo período escolhido.
+        </p>
+        <p class="moderation-target" id="chat-moderation-target"></p>
+        <label class="moderation-duration-label" for="chat-moderation-duration">Tempo de silenciamento</label>
+        <select id="chat-moderation-duration">
+          <option value="1">1 minuto</option>
+          <option value="3">3 minutos</option>
+          <option value="5">5 minutos</option>
+        </select>
+        <div class="moderation-actions">
+          <button class="text-button" id="cancel-chat-moderation" type="button">Cancelar</button>
+          <button id="confirm-chat-moderation" type="button">Apagar e silenciar</button>
+        </div>
+        <p class="form-error" id="chat-moderation-error" role="alert" aria-live="polite"></p>
       </div>
     </section>
 
@@ -518,7 +556,7 @@
           <li>Não trocar QR Codes de lugar.</li>
           <li>Jogue sozinho: não ande em duplas ou grupos.</li>
           <li>Não troque dicas, respostas, pistas ou localizações com outros jogadores.</li>
-          <li>O Canal Geral / Dúvidas dos jogadores serve exclusivamente para tirar dúvidas com o Mestre. É proibido conversar ou ajudar outros participantes por lá.</li>
+          <li>O Canal Geral / Dúvidas dos jogadores serve exclusivamente para tirar dúvidas com haahha. É proibido conversar ou ajudar outros participantes por lá.</li>
         </ul>
       </div>
     </section>

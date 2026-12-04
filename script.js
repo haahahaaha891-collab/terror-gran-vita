@@ -17,6 +17,7 @@
   const ADMIN_PASSWORD = "ola12345";
   const MAX_NAME_LENGTH = 24;
   const MAX_CHAT_LENGTH = 320;
+  const MUTE_DURATION_OPTIONS = Object.freeze([1, 3, 5]);
   const LAST_STAGE = 12;
   const START_WARNING_DURATION_MS = 5 * 1000;
   const VIDEO_IMPACT_DURATION_MS = 3 * 1000;
@@ -77,20 +78,17 @@
     {
       phase: 8,
       label: "QR Code 08",
-      text:
-        "Para descobrir o próximo local, primeiro você precisará organizar as letras abaixo.\nA N A U S\nDesembaralhe as letras e descubra qual palavra elas formam. A resposta revelará o destino da próxima etapa.",
+      text: "presentes🎁",
     },
     {
       phase: 9,
       label: "QR Code 09",
-      text:
-        "Existe um lugar no prédio que acompanha quem chega e quem vai embora. Ali, muitas pessoas passam todos os dias, mas nem todas percebem o que existe ao redor. Onde o concreto encontra o verde, talvez esteja escondida a próxima pista.",
+      text: "lugar que serve para sentar sua bunda",
     },
     {
       phase: 10,
       label: "QR Code 10",
-      text:
-        "Uma única letra identifica o andar onde você precisa procurar. Nesse lugar existe um espaço conhecido por um nome que lembra proteção, grades e limites. Chegando ao andar correto, procure pela conhecida gaiola.",
+      text: "coqueiros",
     },
     {
       phase: 11,
@@ -101,8 +99,7 @@
     {
       phase: 12,
       label: "QR Code 12 · Final",
-      text:
-        "Não sou uma estrela, mas brilho. Não sou uma constelação, mas apareço em conjunto. Não ilumino para guiar os passos, pois minha função é vestir o ambiente de beleza. Entre tantos pontos luminosos e enfeites espalhados, procure aquele em que a luz também faz parte da decoração. O último segredo está próximo de um desses brilhos.",
+      text: "luzes piscantes",
     },
   ]);
 
@@ -114,11 +111,11 @@
     "Garagem / Armário",
     "Andar 17",
     "Rampa da piscina",
-    "Árvore de Natal",
-    "Sauna",
-    "Vegetação da portaria",
+    "saco de presente hall 1",
+    "banco hall",
+    "coqueiro (memoria)",
     "Gaiola, andar T",
-    "Enfeite de Natal com luzes",
+    "pisca pisca",
   ]);
 
   const QR_STATUS_OPTIONS = Object.freeze([
@@ -151,6 +148,9 @@
   let finaleFinalizationTimer = null;
   let finaleFinalizationDeadline = null;
   let resetInProgress = false;
+  let muteExpiryTimer = null;
+  let pendingChatModeration = null;
+  let chatModerationInProgress = false;
   let qrScannerStream = null;
   let qrScannerFrame = null;
   let qrScannerSession = 0;
@@ -224,6 +224,7 @@
   const emptyState = document.querySelector("#empty-state");
   const currentPlayerLabel = document.querySelector("#current-player");
   const leaderboardTitle = document.querySelector("#leaderboard-title");
+  const returnToVictoryButton = document.querySelector("#return-to-victory");
 
   const adminLoginTitle = document.querySelector("#admin-login-title");
   const adminLoginForm = document.querySelector("#admin-login-form");
@@ -246,7 +247,7 @@
   const adminChatError = document.querySelector("#admin-chat-error");
   const adminChatBadges = document.querySelector("#admin-chat-badges");
   const adminPlayerChatBadge = document.querySelector("#admin-player-chat-badge");
-  const adminMasterChatBadge = document.querySelector("#admin-master-chat-badge");
+  const adminHaahhaChatBadge = document.querySelector("#admin-haahha-chat-badge");
   const markChatReadButton = document.querySelector("#mark-chat-read");
 
   const floatingActions = document.querySelector("#floating-actions");
@@ -303,6 +304,16 @@
   const playerChatForm = document.querySelector("#player-chat-form");
   const playerChatInput = document.querySelector("#player-chat-input");
   const playerChatError = document.querySelector("#player-chat-error");
+  const playerChatMuteNotice = document.querySelector("#player-chat-mute-notice");
+
+  const chatModerationModal = document.querySelector("#chat-moderation-modal");
+  const closeChatModerationButton = document.querySelector("#close-chat-moderation");
+  const chatModerationTitle = document.querySelector("#chat-moderation-title");
+  const chatModerationTarget = document.querySelector("#chat-moderation-target");
+  const chatModerationDuration = document.querySelector("#chat-moderation-duration");
+  const cancelChatModerationButton = document.querySelector("#cancel-chat-moderation");
+  const confirmChatModerationButton = document.querySelector("#confirm-chat-moderation");
+  const chatModerationError = document.querySelector("#chat-moderation-error");
 
   const rulesModal = document.querySelector("#rules-modal");
   const closeRulesModalButton = document.querySelector("#close-rules-modal");
@@ -376,6 +387,7 @@
       joinedAt: timestampToMillis(data.joinedAt),
       updatedAt: timestampToMillis(data.updatedAt),
       chatReadAt: timestampToMillis(data.chatReadAt),
+      mutedUntil: Math.max(0, timestampToMillis(data.mutedUntil)),
       rulesConfirmedFor: data.rulesConfirmedFor ? String(data.rulesConfirmedFor) : null,
       rulesConfirmedAt: timestampToMillis(data.rulesConfirmedAt),
     };
@@ -397,9 +409,11 @@
     const text = normalizeChatText(data.text);
     if (!text) return null;
     const role = data.role === "admin" ? "admin" : "player";
+    const authorId = String(data.authorId ?? "").trim();
     return {
       id: String(id),
       authorName: role === "admin" ? ADMIN_NAME : normalizeName(data.authorName) || "Sobrevivente",
+      authorId: role === "player" && authorId ? authorId : null,
       role,
       text,
       createdAt: timestampToMillis(data.createdAt),
@@ -468,6 +482,7 @@
       chat: firebaseApi.collection(db, ...gamePath, "chat"),
     };
     refs.player = (playerId) => firebaseApi.doc(refs.players, String(playerId));
+    refs.chatMessage = (messageId) => firebaseApi.doc(refs.chat, String(messageId));
     refs.name = (normalizedName) =>
       firebaseApi.doc(refs.names, encodeURIComponent(String(normalizedName)));
   }
@@ -866,6 +881,7 @@
 
   function renderLeaderboard() {
     const entries = sortedEntries(readLeaderboard());
+    const gameState = readGameState();
     leaderboardList.replaceChildren();
     emptyState.hidden = entries.length > 0;
 
@@ -912,6 +928,11 @@
     currentPlayerLabel.textContent = currentPlayer
       ? `Jogando como ${currentPlayer.name} · ${progressText(currentPlayer)}`
       : "Acompanhe quem chegou mais longe.";
+    returnToVictoryButton.hidden = !(
+      currentPlayer &&
+      isWinner(currentPlayer, gameState) &&
+      isFinaleGame(gameState)
+    );
   }
 
   function renderWelcomeRoster() {
@@ -1086,7 +1107,7 @@
     }
   }
 
-  function renderChatList(list, emptyStateElement, messages) {
+  function renderChatList(list, emptyStateElement, messages, { moderationEnabled = false } = {}) {
     list.replaceChildren();
     emptyStateElement.hidden = messages.length > 0;
     const content = document.createDocumentFragment();
@@ -1094,11 +1115,12 @@
     messages.forEach((message) => {
       const item = document.createElement("li");
       item.className =
-        message.role === "admin" ? "chat-message chat-message--admin" : "chat-message";
+        message.role === "admin" ? "chat-message chat-message--admin" : "chat-message chat-message--player";
       const meta = document.createElement("div");
       meta.className = "chat-message-meta";
       const author = document.createElement("span");
-      author.textContent = message.role === "admin" ? `${ADMIN_NAME} · Mestre` : message.authorName;
+      author.className = "chat-message-author";
+      author.textContent = message.role === "admin" ? ADMIN_NAME : message.authorName;
       const time = document.createElement("span");
       time.className = "chat-message-time";
       time.textContent = formatMessageTime(message.createdAt);
@@ -1106,6 +1128,23 @@
       text.textContent = message.text;
       meta.append(author, time);
       item.append(meta, text);
+
+      if (moderationEnabled && message.role === "player") {
+        const actions = document.createElement("div");
+        actions.className = "chat-message-actions";
+        const deleteButton = document.createElement("button");
+        deleteButton.className = "chat-delete-button";
+        deleteButton.type = "button";
+        deleteButton.textContent = "🗑 Apagar";
+        deleteButton.setAttribute(
+          "aria-label",
+          `Apagar a mensagem de ${message.authorName} e escolher o silenciamento`
+        );
+        deleteButton.addEventListener("click", () => openChatModeration(message));
+        actions.append(deleteButton);
+        item.append(actions);
+      }
+
       content.append(item);
     });
 
@@ -1187,7 +1226,7 @@
   }
 
   function badgeLabel(count, role) {
-    const source = role === "admin" ? "do Mestre" : "de jogador";
+    const source = role === "admin" ? "de haahha" : "de jogador";
     return count === 1 ? `1 mensagem nova ${source}` : `${count} mensagens novas ${source}`;
   }
 
@@ -1226,11 +1265,69 @@
     );
   }
 
+  function clearMuteExpiryTimer() {
+    if (muteExpiryTimer !== null) {
+      window.clearTimeout(muteExpiryTimer);
+      muteExpiryTimer = null;
+    }
+  }
+
+  function remainingMuteMilliseconds(player, now = Date.now()) {
+    return Math.max(0, Number(player?.mutedUntil) - now);
+  }
+
+  function isPlayerMuted(player, now = Date.now()) {
+    return remainingMuteMilliseconds(player, now) > 0;
+  }
+
+  function formatMuteRemaining(remainingMilliseconds) {
+    const totalSeconds = Math.max(1, Math.ceil(remainingMilliseconds / 1000));
+    const minutes = Math.floor(totalSeconds / 60);
+    const seconds = totalSeconds % 60;
+    if (minutes > 0 && seconds > 0) {
+      return `${minutes} min e ${seconds} s`;
+    }
+    if (minutes > 0) return `${minutes} min`;
+    return `${seconds} s`;
+  }
+
+  function mutedChatMessage(mutedUntil) {
+    const remaining = Math.max(0, Number(mutedUntil) - Date.now());
+    return `Você está silenciado por haahha. Tempo restante: ${formatMuteRemaining(remaining)}.`;
+  }
+
+  function renderPlayerChatMuteState(player = getActivePlayer()) {
+    clearMuteExpiryTimer();
+    const muted = isPlayerMuted(player);
+    const submitButton = playerChatForm.querySelector('button[type="submit"]');
+
+    playerChatMuteNotice.hidden = !muted;
+    playerChatMuteNotice.textContent = muted ? mutedChatMessage(player.mutedUntil) : "";
+    playerChatInput.disabled = muted;
+    if (submitButton) submitButton.disabled = muted;
+
+    if (!muted) return;
+
+    const remaining = remainingMuteMilliseconds(player);
+    muteExpiryTimer = window.setTimeout(() => {
+      muteExpiryTimer = null;
+      renderPlayerChat();
+    }, Math.min(remaining + 100, 60 * 1000));
+  }
+
   function renderPlayerChat() {
-    if (!getActivePlayer()) {
+    const player = getActivePlayer();
+    if (!player) {
+      clearMuteExpiryTimer();
+      playerChatMuteNotice.hidden = true;
+      playerChatMuteNotice.textContent = "";
+      playerChatInput.disabled = false;
+      const submitButton = playerChatForm.querySelector('button[type="submit"]');
+      if (submitButton) submitButton.disabled = false;
       updatePlayerChatToggle(0, 0);
       return;
     }
+    renderPlayerChatMuteState(player);
     const messages = readChat();
     const chatReadAt = chatReadAtFor("player");
     renderChatList(playerChatList, playerChatEmpty, messages);
@@ -1244,11 +1341,11 @@
     if (!isAdminAuthenticated()) return;
     const messages = readChat();
     const chatReadAt = chatReadAtFor("admin");
-    renderChatList(adminChatList, adminChatEmpty, messages);
+    renderChatList(adminChatList, adminChatEmpty, messages, { moderationEnabled: true });
     renderChatBadges(
       adminChatBadges,
       adminPlayerChatBadge,
-      adminMasterChatBadge,
+      adminHaahhaChatBadge,
       unreadChatCount("player", chatReadAt),
       unreadChatCount("admin", chatReadAt)
     );
@@ -1598,6 +1695,7 @@
       qrScannerModal,
       qrErrorModal,
       chatModal,
+      chatModerationModal,
       rulesModal,
       riddleModal,
     ];
@@ -1756,6 +1854,15 @@
     restorePageFocus();
   }
 
+  function closeChatModeration() {
+    if (chatModerationModal.hidden || chatModerationInProgress) return;
+    pendingChatModeration = null;
+    chatModerationError.textContent = "";
+    chatModerationModal.hidden = true;
+    updateModalPageLock();
+    restorePageFocus();
+  }
+
   function closeRulesModal() {
     if (rulesModal.hidden) return;
     rulesModal.hidden = true;
@@ -1773,6 +1880,8 @@
   function dismissOpenModals() {
     clearTensionTimer();
     clearVictoryRevealTimer();
+    pendingChatModeration = null;
+    chatModerationError.textContent = "";
     if (!phaseModal.hidden || phaseImpactLocked) resetVideo();
     if (!qrScannerModal.hidden || qrScannerStream) stopQrScanner();
     modalList().forEach((modal) => {
@@ -2022,6 +2131,11 @@
     return QR_RIDDLES[index];
   }
 
+  function currentRiddleForProgress(completedStage) {
+    if (completedStage <= 0) return PROLOGUE_RIDDLE;
+    return currentRiddleForStage(Math.min(completedStage + 1, LAST_STAGE));
+  }
+
   function showInitialHint() {
     const riddle = PROLOGUE_RIDDLE;
     clearVictoryRevealTimer();
@@ -2045,14 +2159,15 @@
     updateFloatingActions();
   }
 
-  function showNextRiddle(stage) {
-    const riddle = currentRiddleForStage(stage);
+  function showNextRiddle(completedStage) {
+    const nextStage = completedStage + 1;
+    const riddle = currentRiddleForStage(nextStage);
     clearVictoryRevealTimer();
     resetVideo();
     phaseModal.classList.remove("phase-modal--impact", "phase-modal--victory", "phase-modal--victory-reveal");
     closePhaseModalButton.hidden = false;
     closePhaseModalButton.textContent = "Fechar";
-    phaseKicker.textContent = `Fase ${stage} concluída`;
+    phaseKicker.textContent = `Fase ${completedStage} concluída · Fase ${nextStage} liberada`;
     phaseModal.setAttribute("aria-describedby", "phase-hint");
     phaseTitle.textContent = "Próxima charada liberada";
     victoryImpactCopy.hidden = true;
@@ -2068,22 +2183,34 @@
     updateFloatingActions();
   }
 
-  function showVictoryReveal(victoryGameState, token) {
-    if (token !== victoryRevealToken) return;
-    victoryRevealTimer = null;
-    victoryImpactLocked = false;
-    phaseModal.classList.add("phase-modal--victory-reveal");
+  function showVictoryInstructions(victoryGameState = readGameState()) {
+    clearVictoryRevealTimer();
+    resetVideo();
+    phaseModal.classList.remove("phase-modal--impact");
+    phaseModal.classList.add("phase-modal--victory", "phase-modal--victory-reveal");
     closePhaseModalButton.hidden = false;
     closePhaseModalButton.textContent = "Ver placar";
     victoryImpactCopy.hidden = true;
+    videoWrap.hidden = true;
+    hintCard.hidden = true;
     victoryCard.hidden = false;
     victoryArthurCallout.hidden = false;
+    phaseKicker.textContent = "Fase 12 · A morte perdeu";
+    phaseTitle.textContent = "Você venceu a morte.";
     victoryMessage.textContent = `${victoryGameState.winnerName || "Você"} venceu a morte. ${VICTORY_MESSAGE}`;
     victoryCountdownNote.hidden = false;
     victoryCountdownNote.textContent =
       "Os outros sobreviventes têm apenas 01:30 antes que a morte os alcance. Vá até Arthur imediatamente para encerrar a partida.";
     phaseModal.setAttribute("aria-describedby", "victory-message victory-countdown-note");
-    focusElement(phaseTitle);
+    openModal(phaseModal, phaseTitle);
+    updateFloatingActions();
+  }
+
+  function showVictoryReveal(victoryGameState, token) {
+    if (token !== victoryRevealToken) return;
+    victoryRevealTimer = null;
+    victoryImpactLocked = false;
+    showVictoryInstructions(victoryGameState);
   }
 
   function showVictoryImpact(victoryGameState = readGameState()) {
@@ -2129,11 +2256,18 @@
   function showCurrentRiddle() {
     const player = getActivePlayer();
     if (!player || !riddleAvailable) return;
-    const riddle = currentRiddleForStage(player.stage);
+    const riddle = currentRiddleForProgress(player.stage);
     riddleKicker.textContent = riddle.label;
     riddleTitle.textContent = player.completed ? "Rota final confirmada" : "Charada atual";
     riddleText.textContent = riddle.text;
     openModal(riddleModal, riddleTitle);
+  }
+
+  function returnToVictoryInstructions() {
+    const gameState = readGameState();
+    const player = getActivePlayer();
+    if (!player || !isWinner(player, gameState) || !isFinaleGame(gameState)) return;
+    showVictoryInstructions(gameState);
   }
 
   function showRules() {
@@ -2281,6 +2415,10 @@
     if (result.status === "advanced" || result.status === "won") {
       clearQrParameter();
       clearTensionTimer();
+      if (result.player) updateCachedPlayer(result.player.id, result.player);
+      if (result.gameState) {
+        cloud.gameState = normalizeGameState({ ...cloud.gameState, ...result.gameState });
+      }
       let shouldShowExperience = true;
       if (result.status === "won") {
         const winnerToken = String(
@@ -2300,7 +2438,7 @@
       else showWelcome();
       showQrError(
         "A Sobrevivência ainda não começou",
-        "Aguarde o Mestre iniciar a sala antes de procurar o QR Code da fase 1."
+        "Aguarde haahha iniciar a sala antes de procurar o QR Code da fase 1."
       );
       return false;
     }
@@ -2397,6 +2535,7 @@
           joinedAt: storedPlayer?.joinedAt || now,
           updatedAt: now,
           chatReadAt: storedPlayer?.chatReadAt || now,
+          mutedUntil: storedPlayer?.mutedUntil || 0,
           rulesConfirmedFor: null,
           rulesConfirmedAt: 0,
         };
@@ -2703,21 +2842,157 @@
     }
   }
 
-  async function sendChatMessage(role, input, errorElement) {
-    const text = normalizeChatText(input.value);
-    if (!text) {
-      errorElement.textContent = "Escreva uma mensagem antes de enviar.";
-      input.focus();
-      return false;
+  function openChatModeration(message) {
+    if (!isAdminAuthenticated() || message?.role !== "player") return;
+    pendingChatModeration = {
+      id: String(message.id),
+      authorName: message.authorName,
+    };
+    chatModerationDuration.value = "1";
+    chatModerationTarget.textContent = `Mensagem de ${message.authorName}: “${message.text}”`;
+    chatModerationError.textContent = "";
+    openModal(chatModerationModal, chatModerationTitle);
+  }
+
+  function setChatModerationControlsDisabled(disabled) {
+    closeChatModerationButton.disabled = disabled;
+    cancelChatModerationButton.disabled = disabled;
+    confirmChatModerationButton.disabled = disabled;
+    chatModerationDuration.disabled = disabled;
+  }
+
+  async function confirmChatModeration() {
+    if (!isAdminAuthenticated() || !pendingChatModeration) {
+      closeChatModeration();
+      return;
     }
 
+    const minutes = Number(chatModerationDuration.value);
+    if (!MUTE_DURATION_OPTIONS.includes(minutes)) {
+      chatModerationError.textContent = "Escolha 1, 3 ou 5 minutos de silenciamento.";
+      return;
+    }
+    if (!cloudReady || cloudFailed) {
+      chatModerationError.textContent = "A sala em nuvem está indisponível. Tente novamente ao reconectar.";
+      return;
+    }
+
+    const moderation = { ...pendingChatModeration, minutes };
+    let shouldClose = false;
+    chatModerationInProgress = true;
+    setChatModerationControlsDisabled(true);
+    chatModerationError.textContent = "Aplicando moderação…";
+
+    try {
+      const result = await firebaseApi.runTransaction(db, async (transaction) => {
+        const gameSnapshot = await transaction.get(refs.game);
+        if (normalizeGameState(gameSnapshot.data()).status === "resetting") {
+          return { status: "resetting" };
+        }
+
+        const messageReference = refs.chatMessage(moderation.id);
+        const messageSnapshot = await transaction.get(messageReference);
+        if (!messageSnapshot.exists()) return { status: "missing-message" };
+
+        const messageData = messageSnapshot.data() || {};
+        const messageRole = messageData.role === "admin" ? "admin" : "player";
+        if (messageRole !== "player") return { status: "not-player-message" };
+
+        const messageAuthorName = normalizeName(messageData.authorName);
+        const messageAuthorKey = nameKey(messageAuthorName);
+        let playerReference = null;
+        let playerSnapshot = null;
+        let playerId = String(messageData.authorId ?? "").trim();
+
+        if (playerId) {
+          playerReference = refs.player(playerId);
+          playerSnapshot = await transaction.get(playerReference);
+        } else if (messageAuthorKey) {
+          const nameSnapshot = await transaction.get(refs.name(messageAuthorKey));
+          const resolvedId = nameSnapshot.exists()
+            ? String(nameSnapshot.data()?.playerId ?? "").trim()
+            : "";
+          if (resolvedId) {
+            playerId = resolvedId;
+            playerReference = refs.player(playerId);
+            playerSnapshot = await transaction.get(playerReference);
+          }
+        }
+
+        const player = playerSnapshot?.exists()
+          ? normalizeCloudPlayer(playerSnapshot.id, playerSnapshot.data())
+          : null;
+        const hasMatchingPlayer = Boolean(
+          player && messageAuthorKey && player.nameKey === messageAuthorKey
+        );
+        const now = Date.now();
+
+        transaction.delete(messageReference);
+        if (!hasMatchingPlayer || !playerReference) {
+          return { status: "deleted-unidentified" };
+        }
+
+        const mutedUntil = Math.max(
+          player.mutedUntil || 0,
+          now + moderation.minutes * 60 * 1000
+        );
+        transaction.set(
+          playerReference,
+          {
+            mutedUntil,
+            mutedAt: now,
+            mutedBy: ADMIN_NAME,
+            muteReason: "Mensagem apagada pela moderação",
+          },
+          { merge: true }
+        );
+        return { status: "moderated", playerId: player.id, mutedUntil };
+      });
+
+      if (result.status === "moderated") {
+        updateCachedPlayer(result.playerId, { mutedUntil: result.mutedUntil });
+        adminFeedback.textContent = `Mensagem de ${moderation.authorName} apagada e jogador silenciado por ${minutes} minuto${minutes === 1 ? "" : "s"}.`;
+        shouldClose = true;
+      } else if (result.status === "deleted-unidentified") {
+        adminFeedback.textContent = "Mensagem apagada. O jogador já não está identificável na sala, então não foi necessário silenciá-lo.";
+        shouldClose = true;
+      } else if (result.status === "resetting") {
+        chatModerationError.textContent = "O chat está sendo limpo. Aguarde a sala reabrir.";
+      } else if (result.status === "missing-message") {
+        chatModerationError.textContent = "Esta mensagem já foi apagada.";
+      } else {
+        chatModerationError.textContent = "Apenas mensagens de jogadores podem ser moderadas.";
+      }
+    } catch (error) {
+      reportCloudError(error);
+      chatModerationError.textContent = "Não foi possível salvar a moderação na sala em nuvem.";
+    } finally {
+      chatModerationInProgress = false;
+      setChatModerationControlsDisabled(false);
+      if (shouldClose) closeChatModeration();
+    }
+  }
+
+  async function sendChatMessage(role, input, errorElement) {
     const player = getActivePlayer();
     if (role === "player" && !player) {
       errorElement.textContent = "Entre como jogador para usar o chat.";
       return false;
     }
+    if (role === "player" && isPlayerMuted(player)) {
+      errorElement.textContent = mutedChatMessage(player.mutedUntil);
+      renderPlayerChatMuteState(player);
+      return false;
+    }
     if (role === "admin" && !isAdminAuthenticated()) {
-      errorElement.textContent = "Acesso do Mestre necessário para responder.";
+      errorElement.textContent = "Acesso de haahha necessário para responder.";
+      return false;
+    }
+
+    const text = normalizeChatText(input.value);
+    if (!text) {
+      errorElement.textContent = "Escreva uma mensagem antes de enviar.";
+      input.focus();
       return false;
     }
 
@@ -2733,16 +3008,40 @@
         if (normalizeGameState(gameSnapshot.data()).status === "resetting") {
           return { status: "resetting" };
         }
-        transaction.set(messageReference, {
+
+        if (role === "player") {
+          const playerSnapshot = await transaction.get(refs.player(player.id));
+          const storedPlayer = playerSnapshot.exists()
+            ? normalizeCloudPlayer(playerSnapshot.id, playerSnapshot.data())
+            : null;
+          if (!storedPlayer) return { status: "no-player" };
+          if (isPlayerMuted(storedPlayer)) {
+            return { status: "muted", mutedUntil: storedPlayer.mutedUntil };
+          }
+        }
+
+        const message = {
           authorName: role === "admin" ? ADMIN_NAME : player.name,
           role,
           text,
           createdAt: Date.now(),
-        });
+        };
+        if (role === "player") message.authorId = player.id;
+        transaction.set(messageReference, message);
         return { status: "sent" };
       });
       if (result.status === "resetting") {
-        errorElement.textContent = "O chat está sendo limpo pelo Mestre. Aguarde a sala reabrir.";
+        errorElement.textContent = "O chat está sendo limpo por haahha. Aguarde a sala reabrir.";
+        return false;
+      }
+      if (result.status === "no-player") {
+        errorElement.textContent = "Seu acesso de jogador não está mais ativo.";
+        return false;
+      }
+      if (result.status === "muted") {
+        updateCachedPlayer(player.id, { mutedUntil: result.mutedUntil });
+        errorElement.textContent = mutedChatMessage(result.mutedUntil);
+        renderPlayerChatMuteState(getActivePlayer());
         return false;
       }
     } catch (error) {
@@ -2848,7 +3147,7 @@
         else handleGameStateChange();
         showQrError(
           "A Sobrevivência ainda não começou",
-          "Cadastre-se e aguarde o Mestre iniciar a sala antes de procurar QR Codes."
+          "Cadastre-se e aguarde haahha iniciar a sala antes de procurar QR Codes."
         );
       }
       return;
@@ -2907,6 +3206,7 @@
   resetSurvivalButton.addEventListener("click", () => void resetSurvival());
   confirmStartRulesButton.addEventListener("click", confirmStartRules);
   closePhaseModalButton.addEventListener("click", closePhaseModal);
+  returnToVictoryButton.addEventListener("click", returnToVictoryInstructions);
   openQrScannerButton.addEventListener("click", () => void openQrScanner());
   openQrScannerFromPhaseButton.addEventListener("click", () => void openQrScanner());
   openQrScannerFromRiddleButton.addEventListener("click", () => void openQrScanner());
@@ -2915,6 +3215,9 @@
   retryQrScannerButton.addEventListener("click", () => void startQrScanner());
   closeErrorModalButton.addEventListener("click", closeErrorModal);
   closeChatModalButton.addEventListener("click", closeChatModal);
+  closeChatModerationButton.addEventListener("click", closeChatModeration);
+  cancelChatModerationButton.addEventListener("click", closeChatModeration);
+  confirmChatModerationButton.addEventListener("click", () => void confirmChatModeration());
   closeRulesModalButton.addEventListener("click", closeRulesModal);
   closeRiddleModalButton.addEventListener("click", closeRiddleModal);
   chatToggle.addEventListener("click", openPlayerChat);
@@ -2957,6 +3260,7 @@
       else if (openModal === qrScannerModal) closeQrScanner();
       else if (openModal === qrErrorModal) closeErrorModal();
       else if (openModal === chatModal) closeChatModal();
+      else if (openModal === chatModerationModal) closeChatModeration();
       else if (openModal === rulesModal) closeRulesModal();
       else if (openModal === riddleModal) closeRiddleModal();
       return;
