@@ -24,8 +24,8 @@
   const FINALE_DURATION_MS = 90 * 1000;
   const VICTORY_IMPACT_DURATION_MS = 5 * 1000;
 
-  // O briefing traz um prólogo e 12 QR Codes para 12 URLs. O Portão é tratado
-  // como abertura não numerada; QR 01 até QR 12 permanecem no roteiro oficial.
+  // A charada inicial libera a Fase 1 no Portão da quadra; QR 01 até QR 12
+  // seguem exatamente a sequência física oficial do jogo.
   const PROLOGUE_RIDDLE = Object.freeze({
     label: "Charada inicial",
     text:
@@ -36,44 +36,43 @@
     {
       phase: 1,
       label: "QR Code 01",
-      text:
-        "Entre tantas escolhas que ajudam no dia a dia, existe um pequeno comércio onde sempre encontramos algo de que precisamos. Não procure no caixa: observe com atenção os produtos nas prateleiras. Um deles guarda o próximo passo.",
+      text: PROLOGUE_RIDDLE.text,
     },
     {
       phase: 2,
       label: "QR Code 02",
       text:
-        "No parquinho existe um caminho de descida que não fica totalmente exposto ao céu. A diversão passa por dentro dele, mas desta vez não olhe para onde todos costumam olhar. O próximo segredo está na parte superior desse caminho.",
+        "Entre tantas escolhas que ajudam no dia a dia, existe um pequeno comércio onde sempre encontramos algo de que precisamos. Não procure no caixa: observe com atenção os produtos nas prateleiras. Um deles guarda o próximo passo.",
     },
     {
       phase: 3,
       label: "QR Code 03",
       text:
-        "Quando todos seguem para a frente, talvez o segredo esteja na direção contrária. No fundo do prédio, entre folhas e diferentes tons de verde, procure com atenção. Um galho ou tronco pode guardar a próxima pista.",
+        "No parquinho existe um caminho de descida que não fica totalmente exposto ao céu. A diversão passa por dentro dele, mas desta vez não olhe para onde todos costumam olhar. O próximo segredo está na parte superior desse caminho.",
     },
     {
       phase: 4,
       label: "QR Code 04",
       text:
-        "A garagem que faz parte das nossas partidas de esconde-esconde será o cenário desta etapa. Por ali existem armários, mas nem todos guardam as mesmas coisas. Procure aquele que tem uma função especial de armazenamento. Será que você consegue descobrir qual é?",
+        "Quando todos seguem para a frente, talvez o segredo esteja na direção contrária. No fundo do prédio, entre folhas e diferentes tons de verde, procure com atenção. Um galho ou tronco pode guardar a próxima pista.",
     },
     {
       phase: 5,
       label: "QR Code 05",
       text:
-        "Resolva a conta e descubra onde a próxima pista espera:\n40 - 23 = ?\nDepois de encontrar o resultado, procure o respectivo andar de serviço.",
+        "A garagem que faz parte das nossas partidas de esconde-esconde será o cenário desta etapa. Por ali existem armários, mas nem todos guardam as mesmas coisas. Procure aquele que tem uma função especial de armazenamento. Será que você consegue descobrir qual é?",
     },
     {
       phase: 6,
       label: "QR Code 06",
       text:
-        "Subir ou descer, o caminho muda de inclinação. Existem passagens assim espalhadas por aqui, mas uma delas guarda o próximo segredo. Observe as rampas e descubra onde a pista está escondida.",
+        "Resolva a conta e descubra onde a próxima pista espera:\n40 - 23 = ?\nDepois de encontrar o resultado, procure o respectivo andar de serviço.",
     },
     {
       phase: 7,
       label: "QR Code 07",
       text:
-        "Quando chega a época de enfeitar o prédio, duas grandes árvores aparecem para representar a mesma celebração. As duas parecem guardar o mesmo espírito, mas o próximo sinal está próximo de apenas uma delas. Observe com atenção.",
+        "Subir ou descer, o caminho muda de inclinação. Existem passagens assim espalhadas por aqui, mas uma delas guarda o próximo segredo. Observe as rampas e descubra onde a pista está escondida.",
     },
     {
       phase: 8,
@@ -94,7 +93,7 @@
       phase: 11,
       label: "QR Code 11",
       text:
-        "Existe um espaço no prédio feito especialmente para brincadeiras, diversão e imaginação. Mas atenção: desta vez, não procure dentro dele. O próximo segredo está do lado de fora do lugar onde as brincadeiras acontecem.",
+        "Uma única letra identifica o andar onde você precisa procurar. Nesse lugar existe um espaço conhecido por um nome que lembra proteção, grades e limites. Chegando ao andar correto, procure pela conhecida gaiola.",
     },
     {
       phase: 12,
